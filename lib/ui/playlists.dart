@@ -141,7 +141,9 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
     if (mode.startsWith('r')) songs = songs.take(int.parse(mode.substring(1))).toList();
     final added = app.jukebox.requestAll(songs);
     messenger.showSnackBar(SnackBar(
-      content: Text(added == songs.length
+      content: Text(!app.jukebox.acceptsRequests
+          ? 'Not connected to the jukebox — try again in a moment'
+          : added == songs.length
           ? 'Queued ${songs.length} songs from “${pl['title']}”'
           : 'Queued $added songs from “${pl['title']}” (${songs.length - added} already queued)'),
     ));

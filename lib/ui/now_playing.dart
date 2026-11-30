@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../browse.dart';
 import '../jukebox.dart';
 import '../models.dart';
-import '../output.dart';
 import 'queue_view.dart';
 import 'theme.dart';
 
@@ -70,13 +69,13 @@ class NowPlayingBar extends StatelessWidget {
                             if (cur.random)
                               const Text('RANDOM',
                                   style: TextStyle(color: Jb.chrome, fontSize: 12, letterSpacing: 2)),
-                            if (jb.output is! LocalOutput)
+                            if (jb.remoteOutputName case final out?)
                               Padding(
                                 padding: const EdgeInsets.only(left: 12),
                                 child: Row(children: [
                                   const Icon(Icons.cast_connected, size: 16, color: Jb.neon),
                                   const SizedBox(width: 4),
-                                  Text(jb.output.name.toUpperCase(),
+                                  Text(out.toUpperCase(),
                                       style: const TextStyle(color: Jb.neon, fontSize: 12, letterSpacing: 2)),
                                 ]),
                               )

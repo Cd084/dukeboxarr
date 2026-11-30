@@ -74,7 +74,11 @@ class QueueView extends StatelessWidget {
   Widget _row(BuildContext context, QueueItem q, {int? index, bool nowPlaying = false, bool upcoming = false}) {
     final app = AppScope.of(context);
     final code = q.entry?.trackCode(q.entry!.songs.indexOf(q.song)) ?? '';
-    final tag = switch (q.source) { Source.ai => '   · AI pick', Source.random => '   · random', _ => '' };
+    final tag = switch (q.source) {
+      Source.ai => '   · AI pick',
+      Source.random => '   · random',
+      _ => q.from != null ? '   · from ${q.from}' : '',
+    };
     final canBump = index != null && index > 0 && app.settings.allowBump;
     final canDelete = index != null && app.settings.allowDelete;
     return ListTile(

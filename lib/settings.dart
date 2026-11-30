@@ -22,7 +22,8 @@ class Settings extends ChangeNotifier {
   String get plexUrl => _p.getString('plexUrl') ?? '';
   String get plexToken => _p.getString('plexToken') ?? '';
   String get musicLibrary => _p.getString('musicLibrary') ?? 'Music';
-  bool get isConfigured => plexUrl.isNotEmpty && plexToken.isNotEmpty;
+  bool get isConfigured =>
+      isWallbox ? jukeboxToken.isNotEmpty : plexUrl.isNotEmpty && plexToken.isNotEmpty;
 
   /// Queue control: may guests remove queued tracks / skip the current one?
   bool get allowDelete => _p.getBool('allowDelete') ?? true;
@@ -148,6 +149,117 @@ class Settings extends ChangeNotifier {
 
   String get serverId => _p.getString('serverId') ?? '';
   set serverId(String v) => _p.setString('serverId', v);
+
+  // ---- Jukebox + wallboxes ----
+  // A jukebox plays the music and owns the queue and the settings. A wallbox
+  // is another tablet/PC running DukeBoxarr that browses the same catalogue
+  // and adds to the jukebox's queue over the home network.
+
+  /// 'jukebox' (default) or 'wallbox'.
+  String get role => _p.getString('role') ?? 'jukebox';
+  bool get isWallbox => role == 'wallbox';
+  set role(String v) => _set('role', v);
+
+  /// Jukebox: let paired wallboxes connect.
+  bool get wallboxesEnabled => _p.getBool('wallboxesEnabled') ?? false;
+  set wallboxesEnabled(bool v) => _set('wallboxesEnabled', v);
+
+  /// Jukebox: the name wallboxes see; defaults to the device name.
+  String get jukeboxName => _p.getString('jukeboxName') ?? '';
+  set jukeboxName(String v) => _set('jukeboxName', v.trim());
+
+  /// Jukebox: paired wallboxes, as JSON [{id, name, token}].
+  String get pairedWallboxes => _p.getString('pairedWallboxes') ?? '[]';
+  set pairedWallboxes(String v) => _set('pairedWallboxes', v);
+
+  /// Wallbox: where its jukebox is (host:port), the access token it was
+  /// given when paired, and the names it was given.
+  String get jukeboxAddress => _p.getString('jukeboxAddress') ?? '';
+  String get jukeboxToken => _p.getString('jukeboxToken') ?? '';
+  String get wallboxName => _p.getString('wallboxName') ?? '';
+  String get pairedJukeboxName => _p.getString('pairedJukeboxName') ?? '';
+
+  /// Wallbox: version of the jukebox catalogue copied to this device.
+  String get mirroredCatalog => _p.getString('mirroredCatalog') ?? '';
+  set mirroredCatalog(String v) => _p.setString('mirroredCatalog', v);
+
+  /// Wallbox: remembers the pairing and the jukebox's Plex connection
+  /// (used for artwork and playlists).
+  Future<void> setPairing({
+    required String address,
+    required String token,
+    required String name,
+    required String jukebox,
+  }) async {
+    await _p.setString('jukeboxAddress', address);
+    await _p.setString('jukeboxToken', token);
+    await _p.setString('pairedJukeboxName', jukebox);
+    await _p.remove('mirroredCatalog');
+    await _p.setString('role', 'wallbox');
+    await _set('wallboxName', name);
+  }
+
+  /// Wallbox: updates what the jukebox says (names, Plex connection) without
+  /// notifying unless something changed.
+  Future<void> applyFromJukebox({String? name, String? jukebox, String? plexUrl, String? plexToken}) async {
+    var changed = false;
+    Future<void> put(String k, String? v) async {
+      if (v == null || _p.getString(k) == v) return;
+      await _p.setString(k, v);
+      changed = true;
+    }
+
+    await put('wallboxName', name);
+    await put('pairedJukeboxName', jukebox);
+    await put('plexUrl', plexUrl);
+    await put('plexToken', plexToken);
+    if (changed) notifyListeners();
+  }
+
+  /// Wallbox: copies the jukebox's queue rules and numbering, so the
+  /// buttons shown here and the selection numbers match the jukebox.
+  Future<void> applyRules(Map<String, dynamic> rules) async {
+    var changed = false;
+    for (final MapEntry(:key, :value) in rules.entries) {
+      if (!_mirrored.contains(key)) continue;
+      if (value is bool && _p.getBool(key) != value) {
+        await _p.setBool(key, value);
+        changed = true;
+      } else if (value is int && _p.getInt(key) != value) {
+        await _p.setInt(key, value);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Jukebox: the rules a wallbox copies.
+  Map<String, Object> get rules => {
+        'allowDelete': allowDelete,
+        'allowSkip': allowSkip,
+        'allowBump': allowBump,
+        'randomWhenEmpty': randomWhenEmpty,
+        'aiEnabled': aiEnabled,
+        'albumMinTracks': albumMinTracks,
+        'artistSinglesMin': artistSinglesMin,
+        'mixedSinglesSize': mixedSinglesSize,
+      };
+  static const _mirrored = {
+    'allowDelete', 'allowSkip', 'allowBump', 'randomWhenEmpty', 'aiEnabled',
+    'albumMinTracks', 'artistSinglesMin', 'mixedSinglesSize',
+  };
+
+  /// Forgets the jukebox/wallbox setup and the Plex connection, back to the
+  /// first-run screen. Display settings and the Settings PIN are kept.
+  Future<void> resetRole(String newRole) async {
+    for (final k in const [
+      'jukeboxAddress', 'jukeboxToken', 'wallboxName', 'pairedJukeboxName', 'mirroredCatalog',
+      'plexUrl', 'plexToken', 'plexAccountToken', 'plexUserTitle', 'plexUserUuid', 'serverId',
+    ]) {
+      await _p.remove(k);
+    }
+    await _set('role', newRole);
+  }
 
   set allowBump(bool v) => _set('allowBump', v);
   set autoSyncHours(int v) => _set('autoSyncHours', v);

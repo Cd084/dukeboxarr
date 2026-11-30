@@ -4,6 +4,7 @@ import 'jukebox.dart';
 import 'library.dart';
 import 'models.dart';
 import 'settings.dart';
+import 'wallbox/host.dart';
 
 /// What the album grid is showing: an optional filter plus the entry the
 /// current page is anchored to (so the position survives resizes/re-filters).
@@ -83,12 +84,16 @@ class AppScope extends InheritedWidget {
   final Jukebox jukebox;
   final Browse browse;
 
+  /// On a jukebox: the server wallboxes connect to. Null on a wallbox.
+  final WallboxHost? wallboxHost;
+
   const AppScope({
     super.key,
     required this.settings,
     required this.library,
     required this.jukebox,
     required this.browse,
+    this.wallboxHost,
     required super.child,
   });
 

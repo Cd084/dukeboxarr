@@ -24,6 +24,10 @@ class MainActivity : AudioServiceActivity() {
                         PlaybackLocks.hold(ctx, call.arguments as Boolean)
                         result.success(null)
                     }
+                    "multicast" -> {
+                        DiscoveryLock.hold(ctx, call.arguments as Boolean)
+                        result.success(null)
+                    }
                     "isIgnoringBatteryOptimizations" -> {
                         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
                         result.success(pm.isIgnoringBatteryOptimizations(ctx.packageName))
@@ -78,6 +82,29 @@ object PlaybackLocks {
             wifi?.let { if (it.isHeld) it.release() }
             wake = null
             wifi = null
+        }
+    }
+}
+
+/**
+ * While the jukebox accepts wallboxes: Android's Wi-Fi drops broadcast
+ * packets unless an app holds a multicast lock, and wallboxes find the
+ * jukebox by broadcasting.
+ */
+object DiscoveryLock {
+    private var lock: WifiManager.MulticastLock? = null
+
+    @Synchronized
+    fun hold(ctx: Context, on: Boolean) {
+        if (on && lock == null) {
+            val wm = ctx.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            lock = wm.createMulticastLock("DukeBoxarr:wallboxes").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } else if (!on) {
+            lock?.let { if (it.isHeld) it.release() }
+            lock = null
         }
     }
 }

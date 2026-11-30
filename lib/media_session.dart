@@ -12,18 +12,37 @@ import 'settings.dart';
 /// the lock screen, in the notification and from Bluetooth/headset buttons.
 /// On iOS it provides the lock-screen controls.
 class JukeboxAudioHandler extends BaseAudioHandler {
-  final Jukebox jukebox;
+  HostJukebox? _jukebox;
   final Settings settings;
 
-  JukeboxAudioHandler(this.jukebox, this.settings) {
-    jukebox.addListener(_sync);
+  JukeboxAudioHandler(HostJukebox jukebox, this.settings) {
     settings.addListener(_sync);
+    attach(jukebox);
+  }
+
+  /// Follows a new jukebox (after switching from wallbox back to jukebox).
+  void attach(HostJukebox jukebox) {
+    _jukebox?.removeListener(_sync);
+    _jukebox = jukebox..addListener(_sync);
+    _shownKey = '';
     _sync();
+  }
+
+  /// This device became a wallbox: nothing plays here.
+  void detach() {
+    _jukebox?.removeListener(_sync);
+    _jukebox = null;
+    _shownKey = null;
+    mediaItem.add(null);
+    playbackState.add(playbackState.value.copyWith(
+        controls: [], processingState: AudioProcessingState.idle, playing: false));
   }
 
   String? _shownKey;
 
   void _sync() {
+    final jukebox = _jukebox;
+    if (jukebox == null) return;
     final cur = jukebox.current;
     if (cur?.song.key != _shownKey) {
       _shownKey = cur?.song.key;
@@ -60,16 +79,18 @@ class JukeboxAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
-    if (!jukebox.active) await jukebox.togglePause();
+    final jb = _jukebox;
+    if (jb != null && !jb.active) await jb.togglePause();
   }
 
   @override
   Future<void> pause() async {
-    if (jukebox.active && jukebox.playing) await jukebox.togglePause();
+    final jb = _jukebox;
+    if (jb != null && jb.active && jb.playing) await jb.togglePause();
   }
 
   @override
-  Future<void> skipToNext() async => jukebox.skip();
+  Future<void> skipToNext() async => _jukebox?.skip();
 
   // A jukebox doesn't "stop": the system's stop (e.g. swiping the
   // notification away while paused) just keeps it paused.

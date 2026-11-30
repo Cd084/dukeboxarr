@@ -19,6 +19,8 @@ import 'settings.dart';
 import 'ui/home.dart';
 import 'ui/settings_screen.dart';
 import 'ui/theme.dart';
+import 'wallbox/client.dart';
+import 'wallbox/host.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,40 +39,6 @@ Future<void> main() async {
   }
 
   final settings = await Settings.load();
-  final library = Library(settings);
-  final jukebox = Jukebox(library, settings, LocalOutput());
-  final browse = Browse(library);
-  if (settings.isConfigured) library.init();
-  library.startAutoSync();
-  if (settings.outputId.isNotEmpty) jukebox.applyOutputSetting();
-
-  // Phones/tablets: a media session keeps playback going with the screen
-  // locked (Android media service) and adds lock-screen controls.
-  if (Platform.isAndroid || Platform.isIOS) {
-    try {
-      await AudioService.init(
-        builder: () => JukeboxAudioHandler(jukebox, settings),
-        config: const AudioServiceConfig(
-          androidNotificationChannelId: 'ca.dukebox.dukebox.playback',
-          androidNotificationChannelName: 'DukeBoxarr playback',
-          // Stay a foreground service while paused too, so Android never cuts the
-          // network mid-queue. (Ongoing notifications require stop-on-pause.)
-          androidNotificationOngoing: false,
-          androidStopForegroundOnPause: false,
-        ),
-      );
-    } catch (e) {
-      debugPrint('media session unavailable: $e');
-    }
-  }
-
-  // Android: keep the CPU and Wi-Fi awake while music is playing, so the
-  // stream from Plex survives the screen turning off.
-  var holding = false;
-  jukebox.addListener(() {
-    final want = jukebox.active;
-    if (want != holding) Power.holdForPlayback(holding = want);
-  });
 
   // Full screen from the start if set, and whenever the setting changes.
   var fullScreen = settings.fullScreen;
@@ -88,13 +56,130 @@ Future<void> main() async {
     if (settings.keepScreenOn != keepOn) WakelockPlus.toggle(enable: keepOn = settings.keepScreenOn);
   });
 
-  runApp(AppScope(
-    settings: settings,
-    library: library,
-    jukebox: jukebox,
-    browse: browse,
-    child: const DukeBoxarrApp(),
-  ));
+  runApp(_Root(settings));
+}
+
+/// The app's controllers for this device's role: a jukebox (plays the music)
+/// or a wallbox (adds to another jukebox's queue).
+class _Graph {
+  final Library library;
+  final Jukebox jukebox;
+  final Browse browse;
+  final WallboxHost? host;
+  final VoidCallback _dispose;
+  _Graph(this.library, this.jukebox, this.browse, this.host, this._dispose);
+
+  static JukeboxAudioHandler? _audio;
+
+  static Future<void> _initMediaSession(HostJukebox jukebox, Settings settings) async {
+    // Phones/tablets: a media session keeps playback going with the screen
+    // locked (Android media service) and adds lock-screen controls.
+    if (!(Platform.isAndroid || Platform.isIOS)) return;
+    if (_audio != null) return _audio!.attach(jukebox);
+    try {
+      _audio = await AudioService.init(
+        builder: () => JukeboxAudioHandler(jukebox, settings),
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'ca.dukebox.dukebox.playback',
+          androidNotificationChannelName: 'DukeBoxarr playback',
+          // Stay a foreground service while paused too, so Android never cuts the
+          // network mid-queue. (Ongoing notifications require stop-on-pause.)
+          androidNotificationOngoing: false,
+          androidStopForegroundOnPause: false,
+        ),
+      );
+    } catch (e) {
+      debugPrint('media session unavailable: $e');
+    }
+  }
+
+  factory _Graph.build(Settings settings) {
+    final library = Library(settings);
+    final browse = Browse(library);
+
+    if (settings.isWallbox) {
+      final jukebox = WallboxJukebox(library, settings, ready: library.init());
+      return _Graph(library, jukebox, browse, null, () {
+        jukebox.dispose();
+        library.dispose();
+      });
+    }
+
+    final jukebox = HostJukebox(library, settings, LocalOutput());
+    if (settings.isConfigured) library.init();
+    library.startAutoSync();
+    if (settings.outputId.isNotEmpty) jukebox.applyOutputSetting();
+    _initMediaSession(jukebox, settings);
+
+    // Android: keep the CPU and Wi-Fi awake while music is playing, so the
+    // stream from Plex survives the screen turning off.
+    var holding = false;
+    void hold() {
+      final want = jukebox.active;
+      if (want != holding) Power.holdForPlayback(holding = want);
+    }
+
+    jukebox.addListener(hold);
+    final host = WallboxHost(jukebox);
+    return _Graph(library, jukebox, browse, host, () {
+      _audio?.detach();
+      if (holding) Power.holdForPlayback(false);
+      host.dispose();
+      jukebox.dispose();
+      library.dispose();
+    });
+  }
+
+  void dispose() => _dispose();
+}
+
+/// Rebuilds everything when the device switches between jukebox and
+/// wallbox, or pairs with a different jukebox.
+class _Root extends StatefulWidget {
+  final Settings settings;
+  const _Root(this.settings);
+
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+class _RootState extends State<_Root> {
+  late _Graph _graph;
+  late String _key;
+
+  Settings get _s => widget.settings;
+  String _keyFor() => _s.isWallbox ? 'wallbox|${_s.jukeboxAddress}|${_s.jukeboxToken}' : 'jukebox';
+
+  @override
+  void initState() {
+    super.initState();
+    _key = _keyFor();
+    _graph = _Graph.build(_s);
+    _s.addListener(_check);
+  }
+
+  void _check() {
+    final k = _keyFor();
+    if (k == _key) return;
+    final old = _graph;
+    setState(() {
+      _key = k;
+      _graph = _Graph.build(_s);
+    });
+    // Once the screens have let go of the old controllers.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  @override
+  Widget build(BuildContext context) => AppScope(
+        key: ValueKey(_graph),
+        settings: _s,
+        library: _graph.library,
+        jukebox: _graph.jukebox,
+        browse: _graph.browse,
+        wallboxHost: _graph.host,
+        child: const DukeBoxarrApp(),
+      );
 }
 
 class DukeBoxarrApp extends StatelessWidget {

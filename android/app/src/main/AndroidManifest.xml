@@ -5,6 +5,8 @@
     <!-- Media playback service (audio_service): keeps playing with the screen
          locked. Without it Android cuts a background app's network in Doze. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Wallbox discovery: receive LAN broadcasts while accepting wallboxes. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Lets Settings > Background playback ask Android to stop restricting

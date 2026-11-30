@@ -20,6 +20,17 @@ abstract final class Power {
     }
   }
 
+  /// Lets Wi-Fi deliver broadcast packets (wallbox discovery) while the
+  /// jukebox accepts wallboxes. Android filters them out otherwise.
+  static Future<void> holdMulticast(bool on) async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod('multicast', on);
+    } catch (e) {
+      debugPrint('multicast lock unavailable: $e');
+    }
+  }
+
   /// Whether Android exempts DukeBoxarr from battery optimization
   /// ("Unrestricted"). Null if unknown.
   static Future<bool?> unrestricted() async {

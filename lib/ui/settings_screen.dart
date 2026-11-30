@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../browse.dart';
+import '../jukebox.dart';
 import '../plex_client.dart';
 import '../power.dart';
 import '../settings.dart';
+import '../wallbox/client.dart';
+import '../wallbox/protocol.dart';
 import 'pin.dart';
 import 'theme.dart';
 
@@ -19,7 +22,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final TextEditingController _url, _token, _lib, _ollama;
+  late final TextEditingController _url, _token, _lib, _ollama, _jbName, _addr, _pairCode;
   List<String> _models = [];
   String? _aiMsg;
   String? _connMsg;
@@ -53,7 +56,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _token = TextEditingController(text: s.plexAccountToken);
     _lib = TextEditingController(text: s.musicLibrary);
     _ollama = TextEditingController(text: s.ollamaUrl);
+    _jbName = TextEditingController(text: s.jukeboxName);
+    _addr = TextEditingController(text: s.jukeboxAddress);
+    _pairCode = TextEditingController();
   }
+
+  /// Settings that only the jukebox has (this screen is also used on wallboxes).
+  HostJukebox get _host => AppScope.of(context).jukebox as HostJukebox;
 
   /// Lets you pick a Plex Home user (PIN if they have one), then re-syncs
   /// the library as that user, since restricted users see less.
@@ -163,7 +172,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final app = AppScope.of(context);
     final p = _playerChoices(app.settings).where((p) => p.id == id).firstOrNull;
     await app.settings.setOutput(id, p?.name ?? '', p?.uris ?? const []);
-    await app.jukebox.applyOutputSetting();
+    await _host.applyOutputSetting();
   }
 
   Future<void> _loadModels() async {
@@ -171,7 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     app.settings.ollamaUrl = _ollama.text;
     setState(() => _aiMsg = 'Contacting Ollama…');
     try {
-      final models = await app.jukebox.ai.models();
+      final models = await _host.ai.models();
       setState(() {
         _models = models;
         _aiMsg = '${models.length} models available. A small, fast model works best (e.g. a 7–9B model).';
@@ -189,6 +198,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _token.dispose();
     _lib.dispose();
     _ollama.dispose();
+    _jbName.dispose();
+    _addr.dispose();
+    _pairCode.dispose();
     super.dispose();
   }
 
@@ -249,6 +261,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final s = app.settings;
+    if (s.isWallbox) return _wallboxScaffold(app);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Jb.cabinetHi,
@@ -258,10 +271,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: const TextStyle(color: Jb.neon, fontSize: 26)),
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([s, app.library, app.jukebox]),
+        listenable: Listenable.merge([s, app.library, app.jukebox, ?app.wallboxHost]),
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(24),
           children: [
+            if (widget.setup) ..._roleChooser(s),
             _section('PLEX SERVER'),
             Row(children: [
               Expanded(flex: 3, child: _field(_url, 'Server URL', 'http://192.168.1.10:32400')),
@@ -399,10 +413,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onSelected: (_) => s.aiLookbackHours = h,
                   ),
               ]),
-              if (app.jukebox.aiError != null)
+              if (_host.aiError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text('Last AI error: ${app.jukebox.aiError}',
+                  child: Text('Last AI error: ${_host.aiError}',
                       maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.redAccent)),
                 ),
               _section('LIBRARY SYNC'),
@@ -462,6 +476,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _switch('Report playback to Plex', s.reportToPlex, (v) => s.reportToPlex = v,
                   sub: 'Shows DukeBoxarr in the Plex Dashboard and Tautulli, and updates play counts. '
                       'Plays count toward the signed-in Plex user. (Plex players report themselves.)'),
+              ..._wallboxesSection(app),
               if (Power.supported) ...[
                 _section('BACKGROUND PLAYBACK'),
                 ListTile(
@@ -485,40 +500,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'Unrestricted, and that DukeBoxarr isn\'t in "Sleeping apps".',
                     style: TextStyle(color: Jb.chrome)),
               ],
-              _section('SECURITY'),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Settings PIN', style: TextStyle(fontSize: 18)),
-                subtitle: Text(s.adminPin.isEmpty
-                    ? 'Off — anyone can open Settings'
-                    : 'On — the PIN is needed to open Settings'),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
-                    onPressed: () async {
-                      final pin = await chooseNewPin(context);
-                      if (pin != null) s.adminPin = pin;
-                    },
-                    child: Text(s.adminPin.isEmpty ? 'Set PIN' : 'Change PIN'),
-                  ),
-                  if (s.adminPin.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    TextButton(onPressed: () => s.adminPin = '', child: const Text('Remove')),
-                  ],
-                ]),
-              ),
-              _section('DISPLAY'),
-              _switch('Keep the screen on', s.keepScreenOn, (v) => s.keepScreenOn = v,
-                  sub: 'Stops the screen, and the computer, from going to sleep while DukeBoxarr is open'),
-              _switch('Full screen', s.fullScreen, (v) => s.fullScreen = v,
-                  sub: 'F11 also toggles it (unless a Settings PIN is set)'),
-              _switch('Show other Plex Home users\' playlists', s.showSharedPlaylists,
-                  (v) => s.showSharedPlaylists = v,
-                  sub: 'Lists their playlists under yours on the Playlists screen. '
-                      'Users with a Plex PIN (other than the account owner) are skipped.'),
-              _switch('Show number keypad under the A–Z bar', s.showInlineKeypad, (v) => s.showInlineKeypad = v,
-                  sub: 'Enter album + track codes without opening the pop-up keypad'),
-              _stepper('Album cards per screen', s.cardsPerPage, 2, 6, (v) => s.cardsPerPage = v),
+              ..._securitySection(s),
+              ..._displaySection(s),
               _section('CATALOGUE NUMBERING'),
               _stepper('Releases with fewer tracks than this count as singles', s.albumMinTracks, 2, 8,
                   (v) => s.albumMinTracks = v, rebuild: true),
@@ -540,21 +523,421 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: TextStyle(color: Jb.chrome)),
                 ),
               ]),
-              _section('ABOUT'),
-              Text('DukeBoxarr  v${PlexClient.appVersion}',
-                  style: const TextStyle(fontSize: 18, color: Jb.chrome)),
-              const SizedBox(height: 6),
-              const Text(
-                  'Copyright © 2026 Cd084. Free software under the GNU General Public License v3: you may share '
-                  'and change it under that licence\'s terms. It comes with no warranty. '
-                  'Not affiliated with or endorsed by Plex.\n'
-                  'Source code and licence: github.com/Cd084/dukeboxarr',
-                  style: TextStyle(color: Jb.chrome)),
+              ..._aboutSection(),
             ],
           ],
         ),
       ),
     );
+  }
+
+  // ------------------------------------------------------------ shared parts
+
+  List<Widget> _securitySection(Settings s) => [
+        _section('SECURITY'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Settings PIN', style: TextStyle(fontSize: 18)),
+          subtitle: Text(s.adminPin.isEmpty
+              ? 'Off — anyone can open Settings'
+              : 'On — the PIN is needed to open Settings'),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+              onPressed: () async {
+                final pin = await chooseNewPin(context);
+                if (pin != null) s.adminPin = pin;
+              },
+              child: Text(s.adminPin.isEmpty ? 'Set PIN' : 'Change PIN'),
+            ),
+            if (s.adminPin.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              TextButton(onPressed: () => s.adminPin = '', child: const Text('Remove')),
+            ],
+          ]),
+        ),
+      ];
+
+  List<Widget> _displaySection(Settings s) => [
+        _section('DISPLAY'),
+        _switch('Keep the screen on', s.keepScreenOn, (v) => s.keepScreenOn = v,
+            sub: 'Stops the screen, and the computer, from going to sleep while DukeBoxarr is open'),
+        _switch('Full screen', s.fullScreen, (v) => s.fullScreen = v,
+            sub: 'F11 also toggles it (unless a Settings PIN is set)'),
+        if (!s.isWallbox)
+          _switch('Show other Plex Home users\' playlists', s.showSharedPlaylists,
+              (v) => s.showSharedPlaylists = v,
+              sub: 'Lists their playlists under yours on the Playlists screen. '
+                  'Users with a Plex PIN (other than the account owner) are skipped.'),
+        _switch('Show number keypad under the A–Z bar', s.showInlineKeypad, (v) => s.showInlineKeypad = v,
+            sub: 'Enter album + track codes without opening the pop-up keypad'),
+        _stepper('Album cards per screen', s.cardsPerPage, 2, 6, (v) => s.cardsPerPage = v),
+      ];
+
+  List<Widget> _aboutSection() => [
+        _section('ABOUT'),
+        Text('DukeBoxarr  v${PlexClient.appVersion}', style: const TextStyle(fontSize: 18, color: Jb.chrome)),
+        const SizedBox(height: 6),
+        const Text(
+            'Copyright © 2026 Cd084. Free software under the GNU General Public License v3: you may share '
+            'and change it under that licence\'s terms. It comes with no warranty. '
+            'Not affiliated with or endorsed by Plex.\n'
+            'Source code and licence: github.com/Cd084/dukeboxarr',
+            style: TextStyle(color: Jb.chrome)),
+      ];
+
+  // ------------------------------------------------------ jukebox / wallbox
+
+  /// First run: is this device the jukebox, or a wallbox for one?
+  List<Widget> _roleChooser(Settings s) => [
+        _section('THIS DEVICE IS'),
+        SegmentedButton<String>(
+          style: SegmentedButton.styleFrom(minimumSize: const Size(0, 64)),
+          segments: const [
+            ButtonSegment(
+                value: 'jukebox',
+                icon: Icon(Icons.speaker),
+                label: Text('The jukebox', style: TextStyle(fontSize: 18))),
+            ButtonSegment(
+                value: 'wallbox',
+                icon: Icon(Icons.tablet),
+                label: Text('A wallbox', style: TextStyle(fontSize: 18))),
+          ],
+          selected: {s.role},
+          onSelectionChanged: (v) => s.role = v.first,
+        ),
+        const SizedBox(height: 8),
+        Text(
+            s.isWallbox
+                ? 'A wallbox is an extra screen for a jukebox: it shows the same albums and numbers and adds '
+                    'songs to the jukebox\'s queue, from another room or table. The music plays on the jukebox.'
+                : 'The jukebox plays the music and holds the queue and the settings. You can add wallboxes '
+                    '(other tablets or PCs running DukeBoxarr) later.',
+            style: const TextStyle(color: Jb.chrome)),
+      ];
+
+  /// On the jukebox: let wallboxes connect, pair them, name and remove them.
+  List<Widget> _wallboxesSection(AppScope app) {
+    final s = app.settings;
+    final host = app.wallboxHost;
+    if (host == null) return const [];
+    final online = host.onlineIds;
+    return [
+      _section('WALLBOXES'),
+      const Text(
+          'Wallboxes are other tablets or PCs running DukeBoxarr. They show this jukebox\'s albums with the '
+          'same numbers and add songs to its queue, and they show the queue. The queue settings above '
+          '(removing, skipping, bumping, random play) apply on them too.',
+          style: TextStyle(color: Jb.chrome)),
+      _switch('Let wallboxes connect', s.wallboxesEnabled, (v) => s.wallboxesEnabled = v,
+          sub: host.running
+              ? 'Address: ${host.addresses.isEmpty ? '?' : host.addresses.join(' or ')}  (port $wallboxPort)'
+              : null),
+      if (host.error != null) Text(host.error!, style: const TextStyle(color: Colors.redAccent)),
+      if (s.wallboxesEnabled) ...[
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _jbName,
+              style: const TextStyle(fontSize: 18),
+              decoration: InputDecoration(
+                labelText: 'Jukebox name (shown on wallboxes)',
+                hintText: PlexClient.deviceLabel,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (v) => s.jukeboxName = v,
+            ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+            onPressed: host.running ? (host.pairingCode == null ? host.startPairing : host.stopPairing) : null,
+            icon: Icon(host.pairingCode == null ? Icons.add_link : Icons.close),
+            label: Text(host.pairingCode == null ? 'PAIR A WALLBOX' : 'STOP PAIRING'),
+          ),
+        ]),
+        if (host.pairingCode != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text.rich(
+              TextSpan(children: [
+                const TextSpan(text: 'On the new wallbox, choose "A wallbox" and enter  '),
+                TextSpan(
+                    text: host.pairingCode,
+                    style: const TextStyle(
+                        color: Jb.neon, fontSize: 32, letterSpacing: 6, fontFamilyFallback: Jb.mono)),
+                const TextSpan(text: '\nThe code works once, for 5 minutes.'),
+              ]),
+              style: const TextStyle(fontSize: 18),
+            ),
+          ),
+        const SizedBox(height: 8),
+        if (host.paired.isEmpty)
+          const Text('No wallboxes paired yet.', style: TextStyle(color: Jb.chrome))
+        else
+          for (final w in host.paired)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.tablet, size: 32, color: online.contains(w.id) ? Jb.neon : Colors.white24),
+              title: Text(w.name, style: const TextStyle(fontSize: 18)),
+              subtitle: Text(online.contains(w.id) ? 'Connected' : 'Not connected'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                TextButton(
+                  onPressed: () async {
+                    final n = await _askName(w.name);
+                    if (n != null) host.rename(w.id, n);
+                  },
+                  child: const Text('Rename'),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                  onPressed: () async {
+                    if (await _confirm('Remove ${w.name}?',
+                        'It stops working until it is paired again with a new code.', 'Remove')) {
+                      host.remove(w.id);
+                    }
+                  },
+                  child: const Text('Remove'),
+                ),
+              ]),
+            ),
+      ],
+      const SizedBox(height: 8),
+      Row(children: [
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+          onPressed: () async {
+            if (await _confirm(
+                'Make this device a wallbox?',
+                'It stops being a jukebox: it will add songs to another DukeBoxarr\'s queue instead of '
+                    'playing them, and forgets its Plex sign-in. Display settings and the Settings PIN are kept.',
+                'Make it a wallbox')) {
+              await s.resetRole('wallbox');
+            }
+          },
+          child: const Text('Make this device a wallbox'),
+        ),
+      ]),
+    ];
+  }
+
+  Future<String?> _askName(String current) {
+    final c = TextEditingController(text: current);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Wallbox name'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          style: const TextStyle(fontSize: 18),
+          decoration: const InputDecoration(hintText: 'e.g. Bar, Patio, Table 4'),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        ],
+      ),
+    ).whenComplete(c.dispose);
+  }
+
+  Future<bool> _confirm(String title, String body, String action) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+          ],
+        ),
+      ) ==
+      true;
+
+  // ------------------------------------------------------------- wallbox
+
+  List<FoundJukebox>? _found;
+  bool _searching = false;
+  String? _pairMsg;
+
+  Future<void> _search() async {
+    setState(() {
+      _searching = true;
+      _pairMsg = null;
+    });
+    final found = await WallboxJukebox.discover();
+    if (!mounted) return;
+    setState(() {
+      _found = found;
+      _searching = false;
+      if (found.length == 1) _addr.text = found.first.address;
+    });
+  }
+
+  Future<void> _pair() async {
+    final s = AppScope.of(context).settings;
+    setState(() {
+      _busy = true;
+      _pairMsg = 'Pairing…';
+    });
+    try {
+      await WallboxJukebox.pair(s, _addr.text, _pairCode.text);
+      // Pairing rebuilds the app as a wallbox; this screen goes away.
+    } catch (e) {
+      if (mounted) setState(() => _pairMsg = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _wallboxScaffold(AppScope app) {
+    final s = app.settings;
+    final jb = app.jukebox;
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Jb.cabinetHi,
+        toolbarHeight: 72,
+        automaticallyImplyLeading: !widget.setup,
+        title: Text(widget.setup ? 'Welcome to DukeBoxarr — set up a wallbox' : 'Settings — ${s.wallboxName}',
+            style: const TextStyle(color: Jb.neon, fontSize: 26)),
+      ),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([s, app.library, jb]),
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(24),
+          children: widget.setup ? _wallboxSetup(s) : _wallboxSettings(app),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _wallboxSetup(Settings s) => [
+        ..._roleChooser(s),
+        _section('PAIR WITH THE JUKEBOX'),
+        const Text(
+            'On the jukebox, open Settings → Wallboxes, turn on "Let wallboxes connect" and press '
+            '"Pair a wallbox". Then find the jukebox here and enter the code it shows.',
+            style: TextStyle(color: Jb.chrome, fontSize: 16)),
+        const SizedBox(height: 12),
+        Row(children: [
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+            onPressed: _searching ? null : _search,
+            icon: const Icon(Icons.wifi_find),
+            label: Text(_searching ? 'Searching…' : 'Find jukeboxes'),
+          ),
+          const SizedBox(width: 16),
+          if (_found != null && _found!.isEmpty)
+            const Expanded(
+              child: Text('None found. Type the address the jukebox shows under Settings → Wallboxes.',
+                  style: TextStyle(color: Jb.chrome)),
+            ),
+        ]),
+        if (_found != null && _found!.isNotEmpty)
+          RadioGroup<String>(
+            groupValue: normalizeAddress(_addr.text),
+            onChanged: (a) => setState(() => _addr.text = a ?? ''),
+            child: Column(children: [
+              for (final j in _found!)
+                RadioListTile<String>(
+                  contentPadding: EdgeInsets.zero,
+                  value: j.address,
+                  title: Text(j.name, style: const TextStyle(fontSize: 18)),
+                  subtitle: Text(j.address),
+                ),
+            ]),
+          ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(flex: 3, child: _field(_addr, 'Jukebox address', '192.168.1.20')),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              controller: _pairCode,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              style: const TextStyle(fontSize: 22, letterSpacing: 6, fontFamilyFallback: Jb.mono),
+              decoration: const InputDecoration(
+                  labelText: 'Pairing code', counterText: '', border: OutlineInputBorder()),
+              onSubmitted: (_) => _pair(),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          FilledButton(onPressed: _busy ? null : _pair, child: const Text('PAIR')),
+          const SizedBox(width: 16),
+          if (_pairMsg != null) Expanded(child: Text(_pairMsg!, style: const TextStyle(color: Jb.chrome))),
+        ]),
+      ];
+
+  List<Widget> _wallboxSettings(AppScope app) {
+    final s = app.settings;
+    final jb = app.jukebox as WallboxJukebox;
+    return [
+      _section('THIS WALLBOX'),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(Icons.tablet, size: 36, color: jb.connected ? Jb.neon : Colors.white24),
+        title: Text(s.wallboxName, style: const TextStyle(fontSize: 20)),
+        subtitle: Text(
+            '${jb.connected ? 'Connected to' : 'Not connected to'} the jukebox ${s.pairedJukeboxName} '
+            '(${s.jukeboxAddress}). Its name can be changed on the jukebox, under Settings → Wallboxes.'),
+      ),
+      const Text(
+          'Queue rules (removing, skipping, bumping, random play) and album numbering come from the jukebox.',
+          style: TextStyle(color: Jb.chrome)),
+      const SizedBox(height: 12),
+      Row(children: [
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+          onPressed: app.library.loading || !jb.connected ? null : jb.reloadCatalog,
+          icon: const Icon(Icons.sync),
+          label: const Text('Reload library'),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Text(
+            app.library.loading
+                ? app.library.status
+                : app.library.error ?? '${app.library.songs.length} songs · ${app.library.entries.length} selections',
+            style: TextStyle(color: app.library.error != null ? Colors.redAccent : Jb.chrome),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+          onPressed: () async {
+            if (await _confirm('Pair with a different jukebox?',
+                'This wallbox disconnects from ${s.pairedJukeboxName} and asks for a new pairing code.', 'Unpair')) {
+              await s.resetRole('wallbox');
+            }
+          },
+          child: const Text('Pair with a different jukebox'),
+        ),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+          onPressed: () async {
+            if (await _confirm(
+                'Make this device the jukebox?',
+                'It stops being a wallbox and will play music itself. You\'ll sign in to Plex next.',
+                'Make it the jukebox')) {
+              await s.resetRole('jukebox');
+            }
+          },
+          child: const Text('Make this device the jukebox'),
+        ),
+      ]),
+      ..._securitySection(s),
+      ..._displaySection(s),
+      ..._aboutSection(),
+    ];
   }
 
   Future<void> _confirmRenumber(BuildContext context) async {

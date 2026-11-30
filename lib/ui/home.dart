@@ -322,7 +322,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           onPage.isEmpty
                               ? ''
                               : 'Page ${page + 1} of $pages   ·   ${onPage.first.entry.code}–${onPage.last.entry.code}'
-                                  '${app.library.syncing ? '   ·   syncing library…' : ''}',
+                                  '${app.library.syncing ? '   ·   syncing library…' : ''}'
+                                  '${app.settings.isWallbox ? '   ·   ${app.settings.wallboxName} → ${app.settings.pairedJukeboxName}' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Jb.chrome, fontSize: 13),
                         ),
                       ],

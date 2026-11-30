@@ -10,7 +10,9 @@ void requestSong(BuildContext context, Song song) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   String msg;
-  if (jb.current?.song.key == song.key) {
+  if (!jb.acceptsRequests) {
+    msg = 'Not connected to the jukebox — try again in a moment';
+  } else if (jb.current?.song.key == song.key) {
     msg = '“${song.title}” is playing now';
   } else if (jb.isQueued(song)) {
     msg = '“${song.title}” is already in the queue';

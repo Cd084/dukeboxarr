@@ -1,66 +1,15 @@
-import 'dart:async';
-
 import 'package:dukebox/jukebox.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:dukebox/library.dart';
 import 'package:dukebox/models.dart';
-import 'package:dukebox/output.dart';
 import 'package:dukebox/settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class FakeOutput extends AudioOutput {
-  final played = <String>[];
-  final overlapped = <String>[];
-  final _done = StreamController<bool>.broadcast();
-  final _errors = StreamController<String>.broadcast();
-  void fail() => _errors.add('Failed to open stream');
-  final _playing = StreamController<bool>.broadcast();
-  final _position = StreamController<Duration>.broadcast();
-  final _duration = StreamController<Duration>.broadcast();
-  void finish() => _done.add(true);
-
-  /// Simulates playback progress of the current song.
-  void tick(Duration pos, Duration dur) {
-    _playing.add(true);
-    _duration.add(dur);
-    _position.add(pos);
-  }
-
-  @override
-  Stream<bool> get completed => _done.stream;
-  @override
-  Stream<String> get errors => _errors.stream;
-  @override
-  Stream<bool> get playing => _playing.stream;
-  @override
-  Stream<Duration> get position => _position.stream;
-  @override
-  Stream<Duration> get duration => _duration.stream;
-  @override
-  Future<void> play(Song song, String url) async => played.add(url);
-  @override
-  bool get supportsOverlap => true;
-  @override
-  Future<void> playOverlapped(Song song, String url, Duration fade) async => overlapped.add(song.key);
-  @override
-  String get name => 'fake';
-  @override
-  Future<void> togglePause() async {}
-  @override
-  Future<void> stop() async {}
-  @override
-  Future<void> setVolume(double percent) async {}
-  @override
-  Future<void> dispose() async {}
-}
-
-Song song(String k) => Song(
-    key: k, title: 'T$k', artist: 'A', albumKey: 'al', albumArtistKey: 'ar',
-    disc: 1, index: int.parse(k), durationMs: 1000, partKey: '/p/$k');
+import 'fakes.dart';
 
 void main() {
-  late Jukebox jb;
+  late HostJukebox jb;
   late FakeOutput out;
 
   setUp(() async {
@@ -69,7 +18,7 @@ void main() {
     final lib = Library(settings)
       ..songs = {for (var i = 1; i <= 40; i++) '$i': song('$i')};
     out = FakeOutput();
-    jb = Jukebox(lib, settings, out);
+    jb = HostJukebox(lib, settings, out);
   });
 
   test('first request plays at once; later ones queue; duplicates skipped', () async {
@@ -129,14 +78,14 @@ void main() {
   });
 
   /// A jukebox built inside fake time, so its retry timers follow async.elapse.
-  (Jukebox, FakeOutput) fakeJukebox(FakeAsync async) {
+  (HostJukebox, FakeOutput) fakeJukebox(FakeAsync async) {
     SharedPreferences.setMockInitialValues({'plexUrl': 'http://x', 'plexToken': 't', 'randomWhenEmpty': false});
     late Settings settings;
     Settings.load().then((s) => settings = s);
     async.flushMicrotasks();
     final lib = Library(settings)..songs = {for (var i = 1; i <= 5; i++) '$i': song('$i')};
     final out = FakeOutput();
-    return (Jukebox(lib, settings, out), out);
+    return (HostJukebox(lib, settings, out), out);
   }
 
   test('a failing song is retried, then playback stops without losing the queue', () {

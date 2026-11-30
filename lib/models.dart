@@ -117,7 +117,10 @@ class QueueItem {
   final Song song;
   final Entry? entry;
   final Source source;
-  const QueueItem(this.song, this.entry, {this.source = Source.request});
+
+  /// The wallbox it was requested from; null = the jukebox itself.
+  final String? from;
+  const QueueItem(this.song, this.entry, {this.source = Source.request, this.from});
 
   bool get random => source != Source.request;
 }

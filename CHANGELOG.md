@@ -2,6 +2,14 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## Unreleased
+
+- **Wallboxes:** extra tablets or PCs running DukeBoxarr can add songs to the jukebox's queue from another room or table. They show the same albums under the same numbers, plus the queue and what's playing. Requests show who made them ("from Bar"). The jukebox's queue settings (remove, skip, bump, random play) apply on wallboxes too.
+  - On the jukebox: Settings → Wallboxes → turn on **Let wallboxes connect**, then **Pair a wallbox** to show a 6-digit code. Paired wallboxes are named Wallbox 1, 2… and can be renamed or removed there.
+  - On the new device: choose **A wallbox** on the first-run screen, press **Find jukeboxes** (or type the address the jukebox shows), and enter the code. A wallbox needs no Plex sign-in: it copies the jukebox's library and uses its Plex connection for artwork.
+  - Settings can switch a device between jukebox and wallbox later.
+  - The jukebox listens on TCP port 47474 (and UDP 47475 for discovery). Windows asks once whether to allow it through the firewall.
+
 ## 0.13.2 — 2026-11-24
 
 - **DukeBoxarr is now free software under the GPL-3.0 licence.** Settings → About shows the licence notice and where to find the source code.

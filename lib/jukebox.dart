@@ -11,6 +11,63 @@ import 'output.dart';
 import 'plex_client.dart';
 import 'settings.dart';
 
+/// What the screens need from the jukebox. On the jukebox itself this is a
+/// [HostJukebox], which plays the music. On a wallbox it is a mirror of the
+/// jukebox's queue that sends requests over the network (see wallbox/).
+abstract class Jukebox extends ChangeNotifier {
+  Library get library;
+  Settings get settings;
+
+  List<QueueItem> get queue;
+  QueueItem? get current;
+  bool get playing;
+
+  /// Random/AI songs lined up for when the queue runs dry.
+  List<QueueItem> get upcoming;
+  bool get aiBusy;
+
+  /// (position, duration) — separate so ticks don't rebuild the grid.
+  ValueNotifier<(Duration, Duration)> get progress;
+
+  /// Shown instead of "now playing" when nothing plays because of a problem.
+  String? get playbackError;
+
+  /// Set when a remote output failed and playback moved back to the jukebox.
+  String? get outputError;
+
+  /// The Plex player the music plays on; null = the jukebox's own speakers.
+  String? get remoteOutputName;
+
+  bool get idle => current == null;
+
+  /// False on a wallbox that can't reach its jukebox right now.
+  bool get acceptsRequests => true;
+
+  /// What plays after the current song, if anything is lined up.
+  QueueItem? get nextUp =>
+      queue.firstOrNull ?? (settings.randomWhenEmpty ? upcoming.firstOrNull : null);
+
+  bool isQueued(Song s) => queue.any((q) => q.song.key == s.key);
+
+  /// Adds a requested track. Starts playback if nothing is playing.
+  void request(Song song) => requestAll([song]);
+
+  /// Queues [songs] in order, skipping any already queued or playing.
+  /// Returns how many were added. [from] names the wallbox that asked.
+  int requestAll(Iterable<Song> songs, {String? from});
+
+  /// Removes the queued song at [i] (if Settings allow it).
+  void removeAt(int i);
+
+  /// Moves a queued song to the front so it plays next (if allowed).
+  void bump(int i);
+
+  /// Skips the current song (if allowed).
+  void skip();
+
+  Future<void> togglePause();
+}
+
 /// Queue + playback logic.
 ///
 /// Requested tracks play first-in-first-out. When the queue is empty and
@@ -18,24 +75,30 @@ import 'settings.dart';
 /// of time by the AI DJ (steered by recent requests) or, without AI, a
 /// genre-weighted random pick. A newly requested track never interrupts the
 /// current song: it plays when the current (random or requested) one ends.
-class Jukebox extends ChangeNotifier {
+class HostJukebox extends Jukebox {
+  @override
   final Library library;
+  @override
   final Settings settings;
   AudioOutput output;
   final AiDj ai;
   final _rng = Random();
 
+  @override
   final List<QueueItem> queue = [];
+  @override
   QueueItem? current;
+  @override
   bool playing = false;
 
-  /// Random/AI songs lined up for when the queue runs dry.
+  @override
   final List<QueueItem> upcoming = [];
+  @override
   bool aiBusy = false;
   String? aiError;
   int _refillGen = 0;
 
-  /// (position, duration) — separate so ticks don't rebuild the grid.
+  @override
   final progress = ValueNotifier<(Duration, Duration)>((Duration.zero, Duration.zero));
 
   /// Most recent first.
@@ -45,7 +108,7 @@ class Jukebox extends ChangeNotifier {
   Map<String, List<Song>>? _genreIndex;
   final _subs = <StreamSubscription>[];
 
-  Jukebox(this.library, this.settings, this.output) : ai = AiDj(settings, library) {
+  HostJukebox(this.library, this.settings, this.output) : ai = AiDj(settings, library) {
     library.addListener(() => _genreIndex = null);
     settings.addListener(_onSettings);
     _attach();
@@ -104,24 +167,15 @@ class Jukebox extends ChangeNotifier {
     if (cur != null) await output.play(cur.song, library.client.streamUrl(cur.song.partKey));
   }
 
-  bool get idle => current == null;
+  @override
+  String? get remoteOutputName => output is LocalOutput ? null : output.name;
 
-  /// What plays after the current song, if anything is lined up.
-  QueueItem? get nextUp =>
-      queue.firstOrNull ?? (settings.randomWhenEmpty ? upcoming.firstOrNull : null);
-
-  bool isQueued(Song s) => queue.any((q) => q.song.key == s.key);
-
-  /// Adds a requested track. Starts playback if nothing is playing.
-  void request(Song song) => requestAll([song]);
-
-  /// Queues [songs] in order, skipping any already queued or playing.
-  /// Returns how many were added.
-  int requestAll(Iterable<Song> songs) {
+  @override
+  int requestAll(Iterable<Song> songs, {String? from}) {
     var added = 0;
     for (final s in songs) {
       if (isQueued(s) || current?.song.key == s.key) continue;
-      queue.add(QueueItem(s, library.entryOf(s)));
+      queue.add(QueueItem(s, library.entryOf(s), from: from));
       added++;
     }
     if (added == 0) return 0;
@@ -135,23 +189,26 @@ class Jukebox extends ChangeNotifier {
     return added;
   }
 
+  @override
   void removeAt(int i) {
     if (!settings.allowDelete || i < 0 || i >= queue.length) return;
     queue.removeAt(i);
     notifyListeners();
   }
 
-  /// Moves a queued song to the front so it plays next.
+  @override
   void bump(int i) {
     if (!settings.allowBump || i <= 0 || i >= queue.length) return;
     queue.insert(0, queue.removeAt(i));
     notifyListeners();
   }
 
+  @override
   void skip() {
     if (settings.allowSkip) next();
   }
 
+  @override
   Future<void> togglePause() async {
     if (current == null) {
       playbackError = null;
@@ -227,7 +284,7 @@ class Jukebox extends ChangeNotifier {
     next(finished: true, overlap: overlap);
   }
 
-  /// Set when a remote player failed and playback moved back to this device.
+  @override
   String? outputError;
 
   /// Applies Settings' output choice (this device or a Plex player).
@@ -290,6 +347,7 @@ class Jukebox extends ChangeNotifier {
 
   /// Set when playback stopped because songs kept failing to load (e.g. Plex
   /// unreachable). The queue is kept; pressing play tries again.
+  @override
   String? playbackError;
   int _retries = 0; // retries of the current song
   int _attempt = 0; // increments with every load of a song (incl. retries)
@@ -452,6 +510,7 @@ class Jukebox extends ChangeNotifier {
 
   @override
   void dispose() {
+    settings.removeListener(_onSettings);
     _reportTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
