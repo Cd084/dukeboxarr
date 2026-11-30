@@ -261,6 +261,10 @@ class Settings extends ChangeNotifier {
     await _set('role', newRole);
   }
 
+  /// Look for new DukeBoxarr releases on GitHub.
+  bool get checkUpdates => _p.getBool('checkUpdates') ?? true;
+  set checkUpdates(bool v) => _set('checkUpdates', v);
+
   set allowBump(bool v) => _set('allowBump', v);
   set autoSyncHours(int v) => _set('autoSyncHours', v);
   set aiEnabled(bool v) => _set('aiEnabled', v);

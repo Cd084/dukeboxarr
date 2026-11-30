@@ -16,6 +16,7 @@ import 'output.dart';
 import 'plex_client.dart';
 import 'power.dart';
 import 'settings.dart';
+import 'updates.dart';
 import 'ui/home.dart';
 import 'ui/settings_screen.dart';
 import 'ui/theme.dart';
@@ -56,7 +57,7 @@ Future<void> main() async {
     if (settings.keepScreenOn != keepOn) WakelockPlus.toggle(enable: keepOn = settings.keepScreenOn);
   });
 
-  runApp(_Root(settings));
+  runApp(_Root(settings, Updates(settings)));
 }
 
 /// The app's controllers for this device's role: a jukebox (plays the music)
@@ -137,7 +138,8 @@ class _Graph {
 /// wallbox, or pairs with a different jukebox.
 class _Root extends StatefulWidget {
   final Settings settings;
-  const _Root(this.settings);
+  final Updates updates;
+  const _Root(this.settings, this.updates);
 
   @override
   State<_Root> createState() => _RootState();
@@ -178,6 +180,7 @@ class _RootState extends State<_Root> {
         jukebox: _graph.jukebox,
         browse: _graph.browse,
         wallboxHost: _graph.host,
+        updates: widget.updates,
         child: const DukeBoxarrApp(),
       );
 }

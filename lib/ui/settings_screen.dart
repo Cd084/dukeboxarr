@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -578,6 +579,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _section('ABOUT'),
         Text('DukeBoxarr  v${PlexClient.appVersion}', style: const TextStyle(fontSize: 18, color: Jb.chrome)),
         const SizedBox(height: 6),
+        ListenableBuilder(listenable: AppScope.of(context).updates, builder: (context, _) => _updateRow()),
+        const SizedBox(height: 6),
         const Text(
             'Copyright © 2026 Cd084. Free software under the GNU General Public License v3: you may share '
             'and change it under that licence\'s terms. It comes with no warranty. '
@@ -585,6 +588,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Source code and licence: github.com/Cd084/dukeboxarr',
             style: TextStyle(color: Jb.chrome)),
       ];
+
+  Widget _updateRow() {
+    final app = AppScope.of(context);
+    final u = app.updates;
+    final s = app.settings;
+    final String text;
+    if (u.progress != null && u.error == null) {
+      text = u.progress!;
+    } else if (u.error != null) {
+      text = 'Update check: ${u.error}';
+    } else if (u.available) {
+      text = 'Version ${u.latest} is available.'
+          '${u.canInstall ? '' : Platform.isIOS ? ' Install it with SideStore or AltStore.' : ' Download the installer from GitHub.'}';
+    } else if (u.checkedAt != null) {
+      text = 'Up to date (checked ${u.checkedAt.toString().substring(0, 16)})';
+    } else {
+      text = s.checkUpdates ? 'Checks GitHub for new versions twice a day' : 'Not checking for new versions';
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 16, color: u.error != null ? Colors.redAccent : u.available ? Jb.neon : Jb.chrome)),
+        ),
+        const SizedBox(width: 12),
+        if (u.available && !Platform.isIOS)
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+            onPressed: u.busy ? null : u.install,
+            icon: Icon(u.canInstall ? Icons.system_update : Icons.open_in_new),
+            label: Text(u.canInstall ? 'INSTALL ${u.latest}' : 'DOWNLOAD'),
+          )
+        else
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+            onPressed: u.busy ? null : u.check,
+            child: Text(u.busy ? 'Checking…' : 'Check now'),
+          ),
+      ]),
+      _switch('Check for new versions', s.checkUpdates, (v) => s.checkUpdates = v),
+    ]);
+  }
 
   // ------------------------------------------------------ jukebox / wallbox
 

@@ -9,6 +9,7 @@ DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each rele
   - On the new device: choose **A wallbox** on the first-run screen, press **Find jukeboxes** (or type the address the jukebox shows), and enter the code. A wallbox needs no Plex sign-in: it copies the jukebox's library and uses its Plex connection for artwork.
   - Settings can switch a device between jukebox and wallbox later.
   - The jukebox listens on TCP port 47474 (and UDP 47475 for discovery). Windows asks once whether to allow it through the firewall.
+- **Update check:** DukeBoxarr looks for new releases on GitHub soon after it starts and twice a day (Settings → About, can be turned off). A dot on the Settings button shows when one is out. On Android, **Install** downloads the new APK and Android asks you to confirm. On Windows and Linux, **Download** opens the release page.
 
 ## 0.13.2 — 2026-11-24
 

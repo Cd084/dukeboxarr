@@ -4,6 +4,7 @@ import 'jukebox.dart';
 import 'library.dart';
 import 'models.dart';
 import 'settings.dart';
+import 'updates.dart';
 import 'wallbox/host.dart';
 
 /// What the album grid is showing: an optional filter plus the entry the
@@ -87,6 +88,9 @@ class AppScope extends InheritedWidget {
   /// On a jukebox: the server wallboxes connect to. Null on a wallbox.
   final WallboxHost? wallboxHost;
 
+  /// New-version check (GitHub Releases).
+  final Updates updates;
+
   const AppScope({
     super.key,
     required this.settings,
@@ -94,6 +98,7 @@ class AppScope extends InheritedWidget {
     required this.jukebox,
     required this.browse,
     this.wallboxHost,
+    required this.updates,
     required super.child,
   });
 

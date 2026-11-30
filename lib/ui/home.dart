@@ -342,7 +342,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(width: 8),
                   _toolButton(Icons.playlist_play, 'PLAYLISTS', () => openPlaylists(context)),
                   const SizedBox(width: 8),
-                  _toolButton(Icons.settings, '', _openSettings),
+                  ListenableBuilder(
+                    listenable: app.updates,
+                    builder: (context, _) => Badge(
+                      isLabelVisible: app.updates.available,
+                      smallSize: 12,
+                      backgroundColor: Jb.neon,
+                      child: _toolButton(Icons.settings, '', _openSettings),
+                    ),
+                  ),
                 ],
               ),
             ),
