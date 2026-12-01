@@ -56,7 +56,12 @@ class Updates extends ChangeNotifier {
         'Accept': 'application/vnd.github+json',
         'User-Agent': 'DukeBoxarr',
       }).timeout(const Duration(seconds: 20));
-      if (res.statusCode == 404) throw const HttpException('no releases found');
+      if (res.statusCode == 404) {
+        // No releases yet (same as WhereInTheWorld): not an error.
+        latest = null;
+        checkedAt = DateTime.now();
+        return;
+      }
       if (res.statusCode != 200) throw HttpException('GitHub said HTTP ${res.statusCode}');
       final rel = jsonDecode(res.body) as Map<String, dynamic>;
       latest = '${rel['tag_name'] ?? ''}'.replaceFirst(RegExp('^v'), '');
