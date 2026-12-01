@@ -2,7 +2,8 @@
 # The APK is signed with the key from the ANDROID_KEYSTORE_BASE64 and
 # ANDROID_KEYSTORE_PASSWORD repository secrets.
 # - Push a tag like v1.2.3: builds both and attaches them to that GitHub Release
-#   (created if it doesn't exist; 0.x versions are marked pre-release).
+#   (created if it doesn't exist). Not marked pre-release: the in-app update
+#   check reads GitHub's "latest release", which skips pre-releases.
 # - Run manually (Actions tab > Release > Run workflow): builds both and keeps
 #   them as downloadable workflow artifacts, without making a release.
 name: Release
@@ -134,5 +135,6 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
-          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          prerelease: false
+          make_latest: true
           fail_on_unmatched_files: true

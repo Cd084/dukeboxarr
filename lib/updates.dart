@@ -52,18 +52,34 @@ class Updates extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final res = await http.get(Uri.parse('https://api.github.com/repos/$repo/releases/latest'), headers: {
-        'Accept': 'application/vnd.github+json',
-        'User-Agent': 'DukeBoxarr',
-      }).timeout(const Duration(seconds: 20));
-      if (res.statusCode == 404) {
-        // No releases yet (same as WhereInTheWorld): not an error.
+      const hdrs = {'Accept': 'application/vnd.github+json', 'User-Agent': 'DukeBoxarr'};
+      var res = await http
+          .get(Uri.parse('https://api.github.com/repos/$repo/releases/latest'), headers: hdrs)
+          .timeout(const Duration(seconds: 20));
+      Map<String, dynamic>? rel;
+      if (res.statusCode == 200) {
+        rel = jsonDecode(res.body) as Map<String, dynamic>;
+      } else if (res.statusCode == 404) {
+        // "latest" skips pre-releases: fall back to the newest published one.
+        res = await http
+            .get(Uri.parse('https://api.github.com/repos/$repo/releases?per_page=10'), headers: hdrs)
+            .timeout(const Duration(seconds: 20));
+        if (res.statusCode != 200) throw HttpException('GitHub said HTTP ${res.statusCode}');
+        for (final r in (jsonDecode(res.body) as List)) {
+          if (r is Map<String, dynamic> && r['draft'] != true) {
+            rel = r;
+            break;
+          }
+        }
+      } else {
+        throw HttpException('GitHub said HTTP ${res.statusCode}');
+      }
+      if (rel == null) {
+        // No releases yet: not an error.
         latest = null;
         checkedAt = DateTime.now();
         return;
       }
-      if (res.statusCode != 200) throw HttpException('GitHub said HTTP ${res.statusCode}');
-      final rel = jsonDecode(res.body) as Map<String, dynamic>;
       latest = '${rel['tag_name'] ?? ''}'.replaceFirst(RegExp('^v'), '');
       _pageUrl = rel['html_url'] as String?;
       _assetUrl = null;

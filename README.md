@@ -330,7 +330,7 @@ flutter test                         # unit tests
    - It builds the Windows installer, the Ubuntu .deb and the Android APK on GitHub's machines and attaches them to the GitHub Release for that tag.
    - Installed copies find the new release through the update check, so attach the APK and installers with their usual names (`.apk`, `-Setup-<version>.exe`, `.deb`).
    - The APK is signed with the release key, stored as the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` repository secrets.
-   - 0.x versions are marked as pre-releases.
+   - Releases are not marked as pre-releases: the in-app update check only sees GitHub's "latest release".
 
 **Build the Android APK:** `.\tool\build_android.ps1`
 - It writes `installer\Output\DukeBoxarr-<version>.apk`.
