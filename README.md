@@ -85,7 +85,7 @@ When the queue is empty, DukeBoxarr chooses the next song itself.
 
 ### Where the music plays
 - **This device:** its speakers, or whatever it's plugged into.
-- **A Plex player:** a Plex app on a TV or streamer, or Plexamp. DukeBoxarr stays in charge of the queue:
+- **A Plex player:** a Plex app on a TV or streamer, Plexamp, or [HouseCast](https://github.com/Cd084/HouseCast) for the whole house. DukeBoxarr stays in charge of the queue:
   - It tells the player which song to play and checks its progress every second to know when the song ends.
   - Pause and skip control the player.
   - If the player stops responding, playback switches back to this device and a warning appears in the top bar.
@@ -271,7 +271,7 @@ You can compare models on your own library with the live test (see [Building](#b
 
 - **Use a separate Plex user for DukeBoxarr.** Create a Plex Home or managed user (e.g. "Jukebox") and sign DukeBoxarr in as it. Guests' plays then stay out of your own history and recommendations, and Tautulli can mute notifications for just that user.
 - **A Plex player isn't found:**
-  1. Open Plex on the device first, signed in to the same account. Players such as HouseCast that register with Plex per Home user are found for the user DukeBoxarr plays as.
+  1. Open Plex on the device first, signed in to the same account. Players such as [HouseCast](https://github.com/Cd084/HouseCast) that register with Plex per Home user are found for the user DukeBoxarr plays as.
   2. Make sure it allows remote control ("Advertise as player").
   3. On the server, check that Settings → Network → *Enable local network discovery (GDM)* is on.
 - **Forgot the Settings PIN:** close DukeBoxarr and delete the `flutter.adminPin` line from `%APPDATA%\ca.dukebox\dukebox\shared_preferences.json`.
@@ -369,6 +369,12 @@ flutter test test/ai_dj_live_test.dart
 | `tool/build_android.ps1` | Builds the signed Android APK |
 | `android/app/proguard-rules.pro` | Stops release-build code shrinking from breaking plugins |
 | `.github/workflows/release.yml` | Builds the installers for each release tag |
+
+---
+
+## Related projects
+
+- **[HouseCast](https://github.com/Cd084/HouseCast)**: whole-house synchronized audio for Plex, using old Android phones as speakers. Choose HouseCast as DukeBoxarr's Plex player and every room plays the jukebox in sync.
 
 ---
 
