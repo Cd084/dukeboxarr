@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -601,7 +600,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       text = 'Update check: ${u.error}';
     } else if (u.available) {
       text = 'Version ${u.latest} is available.'
-          '${u.canInstall ? '' : Platform.isIOS ? ' Install it with SideStore or AltStore.' : ' Download the installer from GitHub.'}';
+          '${u.canInstall ? '' : ' Download the installer from GitHub.'}';
     } else if (u.checkedAt != null) {
       text = 'Up to date (checked ${u.checkedAt.toString().substring(0, 16)})';
     } else {
@@ -615,7 +614,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   fontSize: 16, color: u.error != null ? Colors.redAccent : u.available ? Jb.neon : Jb.chrome)),
         ),
         const SizedBox(width: 12),
-        if (u.available && !Platform.isIOS)
+        if (u.available)
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
             onPressed: u.busy ? null : u.install,

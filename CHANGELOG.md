@@ -2,6 +2,11 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## Unreleased
+
+- **iPad/iPhone builds are discontinued.** 0.14.0 is the last release with an `.ipa`; DukeBoxarr is now built for Windows, Ubuntu and Android.
+- The README now covers wallboxes and the update check.
+
 ## 0.14.0 — 2026-11-30
 
 - **Wallboxes:** extra tablets or PCs running DukeBoxarr can add songs to the jukebox's queue from another room or table. They show the same albums under the same numbers, plus the queue and what's playing. Requests show who made them ("from Bar"). The jukebox's queue settings (remove, skip, bump, random play) apply on wallboxes too.

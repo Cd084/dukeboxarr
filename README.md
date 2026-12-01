@@ -2,7 +2,7 @@
 
 An old-school touch-screen jukebox for a Plex music library. Browse album "title strips", tap a song or punch in its number, and it joins the queue. When the queue runs dry, an AI DJ, or genre-matched random play, keeps the music going.
 
-It's built with Flutter. It runs on Windows, Ubuntu, Android 15+ and iPad (by sideloading; the iPad version is untested so far). It's designed for a touch-screen laptop or a tablet connected to an amp.
+It's built with Flutter. It runs on Windows, Ubuntu and Android 15+. It's designed for a touch-screen laptop or a tablet connected to an amp. Extra tablets or PCs can be added as **wallboxes**, which add songs to the jukebox's queue from another room or table.
 
 DukeBoxarr is an independent, free project. It is not affiliated with or endorsed by Plex.
 
@@ -22,7 +22,7 @@ Download the file for your device from the [Releases](https://github.com/Cd084/d
 Run `DukeBoxarr-Setup-<version>.exe`.
 - It installs for the current user without an admin prompt, into `%LOCALAPPDATA%\Programs\DukeBoxarr`.
 - It adds a Start Menu shortcut, plus a desktop shortcut if you tick it.
-- To **update**, run a newer installer. It closes DukeBoxarr if it's running and upgrades in place.
+- To **update**, run a newer installer. It closes DukeBoxarr if it's running and upgrades in place. Settings → About tells you when a new version is out, and **Download** opens its release page.
 - Uninstall from Windows Settings → Apps. Settings, the library cache and album numbers are kept.
 
 ### Ubuntu 24.04 (or newer)
@@ -38,27 +38,11 @@ sudo apt install ./dukeboxarr_<version>_amd64.deb
 ### Android 15 (or newer)
 - Copy `DukeBoxarr-<version>.apk` to the tablet and open it.
 - Android asks you to allow installing apps from that source (e.g. Files or your browser) the first time.
-- To **update**, install a newer APK the same way. Settings and the library are kept.
+- To **update**, tap **Install** in Settings → About when a new version is out (Android asks you to confirm, and the first time to allow DukeBoxarr to install apps). Or install a newer APK the same way as the first. Settings and the library are kept.
 - **Keep the screen on** (Settings → Display, on by default) stops the tablet sleeping while DukeBoxarr is open.
 - **Playing with the screen off:** while music plays, DukeBoxarr shows a "now playing" notification with lock-screen controls, and keeps the CPU and Wi-Fi awake so the stream from Plex isn't cut.
 - **Settings → Background playback:** tap **Allow** so Android doesn't restrict DukeBoxarr's battery use. On Samsung tablets, also set Settings → Apps → DukeBoxarr → Battery → **Unrestricted**, and make sure DukeBoxarr isn't in "Sleeping apps".
 - **Full screen** hides Android's status and navigation bars.
-
-### iPad or iPhone (iPadOS/iOS 15 or newer), by sideloading
-
-> **Not tested yet.** The iPad/iPhone version is built automatically but hasn't been tried on a real device. Expect rough edges, and please [report what you find](https://github.com/Cd084/dukeboxarr/issues).
-
-DukeBoxarr isn't on the App Store. The release has an unsigned `DukeBoxarr-<version>.ipa`, which you install with **SideStore** (or AltStore) using your own free Apple ID.
-
-1. Set up **SideStore** on the iPad by following its guide at https://sidestore.io. This is a one-time setup and needs a Windows PC or Mac.
-2. On the iPad, download `DukeBoxarr-<version>.ipa` from the GitHub release.
-3. Open SideStore → **My Apps → +**, and pick the downloaded `.ipa`.
-4. Open DukeBoxarr. When iOS asks to **find devices on your local network**, tap **Allow**; it needs this to reach your Plex server.
-
-Things to know:
-- **Refresh every 7 days.** A free Apple ID signs apps for 7 days. Open SideStore and tap **Refresh**; SideStore can also do this in the background. If it lapses, the app won't open until refreshed. Your settings are kept.
-- **Updates:** install the newer `.ipa` the same way. It replaces the old one and keeps your settings.
-- **Free Apple IDs are limited to 3 sideloaded apps** at once, and SideStore counts as one.
 
 ---
 
@@ -106,6 +90,15 @@ When the queue is empty, DukeBoxarr chooses the next song itself.
   - Pause and skip control the player.
   - If the player stops responding, playback switches back to this device and a warning appears in the top bar.
 
+### Wallboxes
+Wallboxes are extra tablets or PCs running DukeBoxarr, like the wall-mounted selectors at diner tables. The device that plays the music is **the jukebox**; a wallbox adds songs to its queue.
+- **Same albums, same numbers:** a wallbox copies the jukebox's library and album numbers, and updates them when the jukebox re-syncs.
+- **Shared queue:** it shows what's playing and the queue, and its requests join the same first-come, first-served queue. Requests are tagged with the wallbox's name, e.g. "from Patio".
+- **Same rules:** the jukebox's queue settings (remove, skip, bump, random play) apply on every wallbox.
+- **No Plex sign-in needed:** a wallbox uses the jukebox's Plex connection for album art.
+- **Pairing:** a wallbox is paired once with a 6-digit code shown on the jukebox. Paired wallboxes are named Wallbox 1, 2… and can be renamed or removed on the jukebox.
+- The jukebox and wallboxes must be on the same network. See [Setting up wallboxes](#setting-up-wallboxes).
+
 ### Plex integration
 - **Sign-in:** through plex.tv/link (DukeBoxarr gets its own revocable device token), or paste a token.
 - **Library cache:** a local copy for instant start-up, and it can re-sync automatically. The old library stays usable during a sync, and a failed sync never damages it.
@@ -120,6 +113,12 @@ When the queue is empty, DukeBoxarr chooses the next song itself.
 ### Kiosk-friendly
 - **Settings PIN:** guests can't change anything without it.
 - **Guest controls:** delete, skip and bump each have their own switch.
+
+### Updates
+- DukeBoxarr checks GitHub for a new release about 30 seconds after it starts, then twice a day. A dot on the ⚙ button shows when one is out.
+- **Android:** Settings → About → **Install** downloads the new APK and hands it to Android's installer.
+- **Windows and Ubuntu:** **Download** opens the release page.
+- It can be turned off in Settings → About.
 
 ---
 
@@ -182,6 +181,17 @@ The last AI error, if any, is shown in this section.
 | Play music on | This device | **This device** or a Plex player. Tap **Find Plex players** to search; the Plex app must be open on the player. |
 | Report playback to Plex | On | Shows DukeBoxarr in the Plex Dashboard and Tautulli, and updates play counts. Plays count toward the signed-in Plex user. |
 
+### Wallboxes (on the jukebox)
+| Setting | Default | What it does |
+|---|---|---|
+| Let wallboxes connect | Off | Lets wallboxes on your network connect. Shows this jukebox's address. |
+| Jukebox name | This device's name | Shown on wallboxes, e.g. "Wallbox 1 → Lounge" |
+| Pair a wallbox | — | Shows a 6-digit code for 5 minutes. Each code works once. |
+| Paired wallboxes | — | Shows whether each one is connected, with **Rename** and **Remove**. A removed wallbox needs a new code. |
+| Make this device a wallbox | — | Turns this device into a wallbox. It forgets its Plex sign-in; display settings and the Settings PIN are kept. |
+
+On a wallbox, Settings shows **This wallbox** (its name, the jukebox it's paired with, and whether it's connected), **Reload library**, **Pair with a different jukebox** and **Make this device the jukebox**, plus Security, Display and About. Everything else comes from the jukebox.
+
 ### Security
 | Setting | Default | What it does |
 |---|---|---|
@@ -195,6 +205,11 @@ The last AI error, if any, is shown in this section.
 | Show number keypad under the A–Z bar | Off | Always-visible 0–9 strip with code display, **GO** (show album) and **SELECT** |
 | Album cards per screen | 4 | 2–6. In landscape, 5–6 cards use two rows; in portrait, 3+ cards use two rows. |
 
+### About
+| Setting | Default | What it does |
+|---|---|---|
+| Check for new versions | On | Checks GitHub for a new release soon after start-up and twice a day. **Check now** checks straight away. |
+
 ### Catalogue numbering
 | Setting | Default | What it does |
 |---|---|---|
@@ -202,6 +217,20 @@ The last AI error, if any, is shown in this section.
 | Artists with this many singles get their own card | 3 | Otherwise their singles go into shared "Singles · A–B" cards |
 | Songs per shared "Singles" card | 20 | 10–40 |
 | Renumber all albums | — | Re-sorts all numbers A–Z. Printed or remembered codes will change. |
+
+### Setting up wallboxes
+
+1. **On the jukebox:** open Settings → Wallboxes, turn on **Let wallboxes connect**, and optionally give the jukebox a name.
+2. Press **PAIR A WALLBOX**. A 6-digit code appears.
+3. **On the new device:** install DukeBoxarr, and on the first-run screen choose **This device is: A wallbox**.
+4. Press **Find jukeboxes** and pick yours, or type the address shown on the jukebox.
+5. Enter the code and press **PAIR**. The wallbox copies the library and is ready.
+
+Things to know:
+- The jukebox listens on **TCP port 47474**, and on **UDP port 47475** for **Find jukeboxes**. Windows asks once whether to allow DukeBoxarr through the firewall: allow it on private networks.
+- If **Find jukeboxes** finds nothing (some routers block broadcasts), type the jukebox's address instead.
+- If the jukebox is off or unreachable, the wallbox keeps trying to reconnect and says it's not connected.
+- Wallboxes show the jukebox's own playlists, but not those of other Plex Home users.
 
 ### Choosing an AI model
 
@@ -242,7 +271,7 @@ You can compare models on your own library with the live test (see [Building](#b
 
 - **Use a separate Plex user for DukeBoxarr.** Create a Plex Home or managed user (e.g. "Jukebox") and sign DukeBoxarr in as it. Guests' plays then stay out of your own history and recommendations, and Tautulli can mute notifications for just that user.
 - **A Plex player isn't found:**
-  1. Open Plex on the device first, signed in to the same account.
+  1. Open Plex on the device first, signed in to the same account. Players such as HouseCast that register with Plex per Home user are found for the user DukeBoxarr plays as.
   2. Make sure it allows remote control ("Advertise as player").
   3. On the server, check that Settings → Network → *Enable local network discovery (GDM)* is on.
 - **Forgot the Settings PIN:** close DukeBoxarr and delete the `flutter.adminPin` line from `%APPDATA%\ca.dukebox\dukebox\shared_preferences.json`.
@@ -259,7 +288,9 @@ You can compare models on your own library with the live test (see [Building](#b
   - **plex.tv**, for sign-in and Plex Home profiles;
   - **your Plex server**;
   - **Plex players** on your network, if you choose one as the output;
-  - **your Ollama server**, if you turn on the AI DJ.
+  - **your Ollama server**, if you turn on the AI DJ;
+  - **GitHub**, to check for new versions (can be turned off);
+  - **wallboxes** on your network, if you turn them on. Only paired wallboxes can see the library or add songs.
 - There are no ads, no analytics and no tracking.
 - With **Report playback to Plex** on, plays appear in your Plex server's history like any other Plex app's.
 
@@ -296,8 +327,8 @@ flutter test                         # unit tests
    This builds the release, bundles the Visual C++ runtime DLLs, and writes `installer\Output\DukeBoxarr-Setup-<version>.exe`.
 4. Commit, then tag: `git tag vX.Y.Z` and `git push --tags`.
    - Pushing the tag starts the **Release** GitHub Action.
-   - It builds the Windows installer, the Ubuntu .deb, the Android APK and the unsigned iOS .ipa on GitHub's machines and attaches them to the GitHub Release for that tag.
-   - If the iOS build fails, the release still goes out with the other three.
+   - It builds the Windows installer, the Ubuntu .deb and the Android APK on GitHub's machines and attaches them to the GitHub Release for that tag.
+   - Installed copies find the new release through the update check, so attach the APK and installers with their usual names (`.apk`, `-Setup-<version>.exe`, `.deb`).
    - The APK is signed with the release key, stored as the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` repository secrets.
    - 0.x versions are marked as pre-releases.
 
@@ -324,9 +355,11 @@ flutter test test/ai_dj_live_test.dart
 |---|---|
 | `lib/plex_client.dart` | Plex server and plex.tv API: library, playlists, players, sign-in, progress reports |
 | `lib/library.dart` | Library cache, auto-sync, catalogue numbering and singles grouping |
-| `lib/jukebox.dart` | Queue, playback, random/AI look-ahead, history, Plex reporting |
+| `lib/jukebox.dart` | Queue, playback, random/AI look-ahead, history, Plex reporting (`HostJukebox`); a wallbox mirrors it (`WallboxJukebox`) |
 | `lib/ai_dj.dart` | Ollama song picker |
 | `lib/output.dart` | Outputs: this device (media_kit) and remote Plex player |
+| `lib/wallbox/` | Wallboxes: the jukebox's server (`host.dart`), the wallbox side (`client.dart`) and the messages they share (`protocol.dart`) |
+| `lib/updates.dart` | GitHub release check and Android self-update |
 | `lib/settings.dart` | All settings and their defaults |
 | `lib/ui/` | Screens: grid, cards, keypad, search, playlists, queue, settings, PIN |
 | `installer/dukeboxarr.iss` | Inno Setup installer script |

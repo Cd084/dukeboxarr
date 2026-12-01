@@ -84,7 +84,6 @@ class Updates extends ChangeNotifier {
     if (Platform.isAndroid) return name.endsWith('.apk');
     if (Platform.isWindows) return name.endsWith('.exe');
     if (Platform.isLinux) return name.endsWith('.deb');
-    if (Platform.isIOS) return name.endsWith('.ipa');
     return false;
   }
 
