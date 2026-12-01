@@ -76,6 +76,13 @@ class Settings extends ChangeNotifier {
   String get plexUserTitle => _p.getString('plexUserTitle') ?? '';
   String get plexUserUuid => _p.getString('plexUserUuid') ?? '';
 
+  /// Token for plex.tv itself as the current Home user (finding players, which
+  /// plex.tv lists per user). plexToken can't be used: for a switched user it
+  /// is a server-only token. Installs switched before this was kept fall back
+  /// to the account token.
+  String get plexTvToken =>
+      plexUserUuid.isEmpty ? plexAccountToken : (_p.getString('plexUserToken') ?? plexAccountToken);
+
   /// Saves the server and the token you signed in with. Resets any
   /// switched Home user back to the account itself.
   Future<void> setPlex(String url, String token, String library) async {
@@ -86,6 +93,7 @@ class Settings extends ChangeNotifier {
       await _p.setString('plexAccountToken', t);
       await _p.remove('plexUserTitle');
       await _p.remove('plexUserUuid');
+      await _p.remove('plexUserToken');
       await _p.setString('plexToken', t);
     } else if (plexUserUuid.isEmpty) {
       await _p.setString('plexToken', t);
@@ -94,10 +102,15 @@ class Settings extends ChangeNotifier {
   }
 
   /// Acts as a Plex Home user from now on, using [serverToken] for the server.
-  Future<void> setPlexUser(String title, String uuid, String serverToken) async {
+  Future<void> setPlexUser(String title, String uuid, String serverToken, {String? userToken}) async {
     if (_p.getString('plexAccountToken') == null) await _p.setString('plexAccountToken', plexToken);
     await _p.setString('plexUserTitle', title);
     await _p.setString('plexUserUuid', uuid);
+    if (userToken != null && uuid.isNotEmpty) {
+      await _p.setString('plexUserToken', userToken);
+    } else {
+      await _p.remove('plexUserToken');
+    }
     await _set('plexToken', serverToken);
   }
 
@@ -254,7 +267,7 @@ class Settings extends ChangeNotifier {
   Future<void> resetRole(String newRole) async {
     for (final k in const [
       'jukeboxAddress', 'jukeboxToken', 'wallboxName', 'pairedJukeboxName', 'mirroredCatalog',
-      'plexUrl', 'plexToken', 'plexAccountToken', 'plexUserTitle', 'plexUserUuid', 'serverId',
+      'plexUrl', 'plexToken', 'plexAccountToken', 'plexUserTitle', 'plexUserUuid', 'plexUserToken', 'serverId',
     ]) {
       await _p.remove(k);
     }

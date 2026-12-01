@@ -149,7 +149,10 @@ class PlexClient {
 
   /// Plex players that can be remote-controlled: those the server sees on
   /// the LAN (/clients) plus those registered with plex.tv.
-  Future<List<PlexPlayer>> players() async {
+  /// [plexTvToken] is the current Home user's plex.tv token: plex.tv lists
+  /// players per user (HouseCast registers one for each), and a switched
+  /// user's server token isn't accepted there.
+  Future<List<PlexPlayer>> players({String? plexTvToken}) async {
     final out = <String, PlexPlayer>{};
     void add(String? id, String? name, String? product, List<String> uris) {
       if (id == null || id == clientId) return;
@@ -167,7 +170,7 @@ class PlexClient {
     try {
       final res = await _http
           .get(Uri.parse('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1'),
-              headers: headers(clientId, token))
+              headers: headers(clientId, plexTvToken ?? token))
           .timeout(const Duration(seconds: 15));
       for (final r in (jsonDecode(res.body) as List)) {
         if (!'${r['provides']}'.contains('player')) continue;
@@ -249,6 +252,12 @@ class PlexClient {
   /// Server tokens per switched Home user, for this session.
   static final _homeTokens = <String, String>{};
 
+  /// plex.tv tokens per Home user uuid, from the last switch this session.
+  static final _userTokens = <String, String>{};
+
+  /// The Home user's own plex.tv token, once [switchHomeUser] has run for them.
+  static String? homeUserToken(String uuid) => _userTokens[uuid];
+
   static Future<String> _switchHomeUser(
       String clientId, String accountToken, String uuid, String serverId, String? pin) async {
     final sw = await http
@@ -261,6 +270,7 @@ class PlexClient {
     if (sw.statusCode >= 300) throw PlexException('Could not switch user (${sw.statusCode})');
     final userToken = jsonDecode(sw.body)['authToken'] as String?;
     if (userToken == null) throw PlexException('Plex did not return a token for this user');
+    _userTokens[uuid] = userToken;
 
     final res = await http
         .get(Uri.parse('https://plex.tv/api/v2/resources?includeHttps=1'), headers: headers(clientId, userToken))

@@ -132,7 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (user.admin) {
         await s.setPlexUser('', '', serverToken);
       } else {
-        await s.setPlexUser(user.title, user.uuid, serverToken);
+        await s.setPlexUser(user.title, user.uuid, serverToken, userToken: PlexClient.homeUserToken(user.uuid));
       }
       _token.text = s.plexAccountToken;
       app.library.resetClient();
@@ -158,7 +158,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _findPlayers() async {
     setState(() => _scanning = true);
-    final found = await AppScope.of(context).library.client.players();
+    final app = AppScope.of(context);
+    final found = await app.library.client.players(plexTvToken: app.settings.plexTvToken);
     if (!mounted) return;
     setState(() {
       _players = found;
