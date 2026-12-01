@@ -4,7 +4,7 @@ DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each rele
 
 ## Unreleased
 
-- **iPad/iPhone builds are discontinued.** 0.14.0 is the last release with an `.ipa`; DukeBoxarr is now built for Windows, Ubuntu and Android.
+- **iPad/iPhone builds are discontinued.** 0.13.2 is the last release with an `.ipa`; DukeBoxarr is now built for Windows, Ubuntu and Android.
 - The README now covers wallboxes and the update check.
 - The update check also finds releases marked as pre-releases. 0.14.0 couldn't see them, so releases are no longer marked as pre-releases.
 
