@@ -2,13 +2,14 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
-## Unreleased
+## 0.14.0 — 2026-11-30
 
 - **Wallboxes:** extra tablets or PCs running DukeBoxarr can add songs to the jukebox's queue from another room or table. They show the same albums under the same numbers, plus the queue and what's playing. Requests show who made them ("from Bar"). The jukebox's queue settings (remove, skip, bump, random play) apply on wallboxes too.
   - On the jukebox: Settings → Wallboxes → turn on **Let wallboxes connect**, then **Pair a wallbox** to show a 6-digit code. Paired wallboxes are named Wallbox 1, 2… and can be renamed or removed there.
   - On the new device: choose **A wallbox** on the first-run screen, press **Find jukeboxes** (or type the address the jukebox shows), and enter the code. A wallbox needs no Plex sign-in: it copies the jukebox's library and uses its Plex connection for artwork.
   - Settings can switch a device between jukebox and wallbox later.
   - The jukebox listens on TCP port 47474 (and UDP 47475 for discovery). Windows asks once whether to allow it through the firewall.
+- **Find Plex players now finds HouseCast** (and other players registered per Plex Home user) when the jukebox plays as a Home user other than the account owner. If you switched user before updating, pick the user again in Settings.
 - **Update check:** DukeBoxarr looks for new releases on GitHub soon after it starts and twice a day (Settings → About, can be turned off). A dot on the Settings button shows when one is out. On Android, **Install** downloads the new APK and Android asks you to confirm. On Windows and Linux, **Download** opens the release page.
 
 ## 0.13.2 — 2026-11-24
