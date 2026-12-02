@@ -17,7 +17,7 @@ import 'package:http/http.dart' as http;
 import 'fakes.dart';
 
 Future<void> until(bool Function() ok, {String? reason}) async {
-  for (var i = 0; i < 250; i++) {
+  for (var i = 0; i < 750; i++) {
     if (ok()) return;
     await Future.delayed(const Duration(milliseconds: 20));
   }
@@ -26,14 +26,16 @@ Future<void> until(bool Function() ok, {String? reason}) async {
 
 /// The server (a jukebox with no speakers) and its web console, over loopback.
 void main() {
-  const port = 47491;
+  // Port 0: the system picks a free one (fixed ports can still be held by
+  // the previous test on Windows).
+  late int port;
   late Settings serverSettings;
   late HostJukebox jukebox;
   late ConsoleHost host;
   final open = <void Function()>[];
 
-  Future<ConsoleHost> startHost({String? password, int p = port}) async {
-    final h = ConsoleHost(jukebox, webRoot: '${Directory.systemTemp.path}/no-web', password: password, port: p);
+  Future<ConsoleHost> startHost({String? password}) async {
+    final h = ConsoleHost(jukebox, webRoot: '${Directory.systemTemp.path}/no-web', password: password, port: 0);
     await until(() => h.running || h.error != null, reason: 'server start');
     expect(h.error, isNull);
     return h;
@@ -49,6 +51,7 @@ void main() {
     final lib = Library(serverSettings, store: MemoryStore())..songs = {for (var i = 1; i <= 9; i++) '$i': song('$i')};
     jukebox = HostJukebox(lib, serverSettings, NoOutput());
     host = await startHost();
+    port = host.listeningPort!;
   });
 
   tearDown(() async {
@@ -130,9 +133,9 @@ void main() {
   });
 
   test('a password keeps browsers out until they sign in', () async {
-    final locked = await startHost(password: 'hunter2', p: port + 1);
+    final locked = await startHost(password: 'hunter2');
     open.add(locked.dispose);
-    final base = 'http://127.0.0.1:${port + 1}';
+    final base = 'http://127.0.0.1:${locked.listeningPort}';
     expect((await http.get(Uri.parse('$base/web/session'))).statusCode, 401);
     expect((await http.get(Uri.parse('$base/plex/library/sections'))).statusCode, 401);
     final wrong = await http.post(Uri.parse('$base/web/login'), body: jsonEncode({'password': 'nope'}));

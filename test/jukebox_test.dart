@@ -44,12 +44,14 @@ void main() {
     await jb.togglePause(); // nothing queued: starts random play
     expect(jb.current?.source, Source.random);
     expect(jb.nextUp?.source, Source.random, reason: 'a random pick is lined up');
-    jb.request(song('5'));
+    // Not the random song that's playing (requesting that does nothing).
+    final req = jb.current?.song.key == '5' ? '6' : '5';
+    jb.request(song(req));
     expect(jb.current?.source, Source.random, reason: 'current song is not interrupted');
-    expect(jb.nextUp?.song.key, '5');
+    expect(jb.nextUp?.song.key, req);
     out.finish();
     await pumpEventQueue();
-    expect(jb.current?.song.key, '5');
+    expect(jb.current?.song.key, req);
   });
 
   test('song overlap starts the next song before the current one ends', () async {

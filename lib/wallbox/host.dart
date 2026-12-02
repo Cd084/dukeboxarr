@@ -43,6 +43,9 @@ class WallboxHost extends WallboxAdmin {
   @override
   bool get running => _http != null;
 
+  /// The port actually listened on (differs from [port] when that is 0).
+  int? get listeningPort => _http?.port;
+
   @override
   List<String> addresses = [];
 
