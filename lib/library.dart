@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
-
+import 'core/foundation.dart';
+import 'core/store.dart';
 import 'models.dart';
 import 'plex_client.dart';
 import 'settings.dart';
@@ -13,7 +11,20 @@ import 'settings.dart';
 /// catalogue built from it.
 class Library extends ChangeNotifier {
   final Settings settings;
-  Library(this.settings);
+
+  /// Where library.json and numbers.json are kept.
+  final CatalogStore store;
+  Library(this.settings, {CatalogStore? store, this.mirror = false, this.clientFactory})
+      : store = store ?? defaultStore();
+
+  /// A copy of another jukebox's library (the web console): never syncs.
+  final bool mirror;
+  bool get _copy => mirror || settings.isWallbox;
+
+  /// Makes the Plex client (the web console's goes through the server).
+  final PlexClient Function()? clientFactory;
+
+  static const libraryFile = 'library.json', numbersFile = 'numbers.json';
 
   Map<String, Album> albums = {};
   Map<String, Song> songs = {};
@@ -29,8 +40,8 @@ class Library extends ChangeNotifier {
   DateTime? syncedAt;
 
   PlexClient? _client;
-  PlexClient get client => _client ??=
-      PlexClient(settings.plexUrl, settings.plexToken, settings.clientId);
+  PlexClient get client =>
+      _client ??= clientFactory?.call() ?? PlexClient(settings.plexUrl, settings.plexToken, settings.clientId);
 
   bool get isEmpty => entries.isEmpty;
 
@@ -51,30 +62,24 @@ class Library extends ChangeNotifier {
   /// compare it to know when to copy the catalogue again.
   String catalogVersion = '';
 
-  /// The on-disk cache files: the Plex library and the selection numbers.
-  Future<File> cacheFile() async => File('${(await _dir()).path}/library.json');
-  Future<File> numbersFile() async => File('${(await _dir()).path}/numbers.json');
-
-  Future<Directory> _dir() async {
-    final d = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}dukebox');
-    await d.create(recursive: true);
-    return d;
-  }
+  /// The cached Plex library and the selection numbers, as JSON.
+  Future<String?> libraryJson() => store.read(libraryFile);
+  Future<String?> numbersJson() => store.read(numbersFile);
 
   void resetClient() => _client = null;
 
   /// Loads from the disk cache if present, otherwise syncs from Plex.
   /// A wallbox never syncs; it copies the jukebox's catalogue instead.
   Future<void> init() async {
-    final f = File('${(await _dir()).path}/library.json');
-    if (await f.exists()) {
+    final cached = await store.read(libraryFile);
+    if (cached != null) {
       _set(loading: true, status: 'Loading library…');
       try {
-        final data = await compute(_decodeCache, await f.readAsString());
+        final data = await compute(_decodeCache, cached);
         albums = data.albums;
         songs = data.songs;
         artistGenres = data.artistGenres;
-        syncedAt = (await f.lastModified());
+        syncedAt = await store.modified(libraryFile);
         await rebuildCatalog();
         _set(loading: false, status: '');
         return;
@@ -82,7 +87,7 @@ class Library extends ChangeNotifier {
         debugPrint('cache unreadable, resyncing: $e');
       }
     }
-    if (settings.isWallbox) {
+    if (_copy) {
       _set(loading: false, status: '');
       return;
     }
@@ -103,7 +108,7 @@ class Library extends ChangeNotifier {
 
   void _autoCheck() {
     final h = settings.autoSyncHours;
-    if (h <= 0 || settings.isWallbox || loading || entries.isEmpty || syncedAt == null) return;
+    if (h <= 0 || _copy || loading || entries.isEmpty || syncedAt == null) return;
     if (DateTime.now().difference(syncedAt!) >= Duration(hours: h)) {
       debugPrint('auto-sync: library cache is older than $h h');
       sync();
@@ -111,7 +116,7 @@ class Library extends ChangeNotifier {
   }
 
   Future<void> sync() async {
-    if (_syncing || settings.isWallbox) return;
+    if (_syncing || _copy) return;
     _syncing = true;
     error = null;
     _set(loading: true, status: 'Connecting to Plex…');
@@ -139,12 +144,9 @@ class Library extends ChangeNotifier {
       songs = data.songs;
       artistGenres = data.artistGenres;
       final json = await compute(_encodeCache, data);
-      // Write-then-rename so a failed sync never leaves a broken cache.
-      final dir = (await _dir()).path;
-      await File('$dir/library.json.tmp').writeAsString(json);
-      await File('$dir/library.json.tmp').rename('$dir/library.json');
+      await store.write(libraryFile, json);
       // The file's time, as after a restart, so catalogVersion stays the same.
-      syncedAt = await File('$dir/library.json').lastModified();
+      syncedAt = await store.modified(libraryFile);
       await rebuildCatalog(renumber: newServer);
     } catch (e) {
       error = e.toString();
@@ -159,11 +161,9 @@ class Library extends ChangeNotifier {
   /// Groups songs into numbered entries. Numbers persist across syncs.
   Future<void> rebuildCatalog({bool renumber = false}) async {
     final built = _buildEntries();
-    final numFile = File('${(await _dir()).path}/numbers.json');
     final saved = <String, int>{};
-    if (!renumber && await numFile.exists()) {
-      saved.addAll((jsonDecode(await numFile.readAsString()) as Map).cast<String, int>());
-    }
+    final old = renumber ? null : await store.read(numbersFile);
+    if (old != null) saved.addAll((jsonDecode(old) as Map).cast<String, int>());
     final live = {for (final e in built) e.id};
     saved.removeWhere((id, _) => !live.contains(id));
     final used = saved.values.toSet();
@@ -180,7 +180,7 @@ class Library extends ChangeNotifier {
       e.number = saved[e.id] ??= nextFree();
     }
     final numbersJson = jsonEncode(saved);
-    await numFile.writeAsString(numbersJson);
+    await store.write(numbersFile, numbersJson);
     catalogVersion = '${syncedAt?.millisecondsSinceEpoch ?? 0}-${_fnv1a(numbersJson)}';
 
     entries = built;
@@ -281,14 +281,13 @@ class Library extends ChangeNotifier {
   }
 
   /// Wallbox: replaces the cached library and numbers with the jukebox's
-  /// copies (written by the caller to [libraryTmp]) and loads them.
-  Future<void> importCatalog(File libraryTmp, String numbersJson) async {
-    final lib = await cacheFile();
-    await (await numbersFile()).writeAsString(numbersJson);
-    await libraryTmp.rename(lib.path);
+  /// copies and loads them.
+  Future<void> importCatalog(String libraryJson, String numbersJson) async {
+    await store.write(numbersFile, numbersJson);
+    await store.write(libraryFile, libraryJson);
     _set(loading: true, status: 'Loading library…');
     try {
-      final data = await compute(_decodeCache, await lib.readAsString());
+      final data = await compute(_decodeCache, libraryJson);
       albums = data.albums;
       songs = data.songs;
       artistGenres = data.artistGenres;

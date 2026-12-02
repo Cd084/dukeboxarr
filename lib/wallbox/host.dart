@@ -3,29 +3,23 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
-
+import '../core/foundation.dart';
 import '../jukebox.dart';
 import '../library.dart';
 import '../models.dart';
 import '../plex_client.dart';
-import '../power.dart';
 import '../settings.dart';
+import 'admin.dart';
 import 'protocol.dart';
 
-class PairedWallbox {
-  final String id; // the wallbox's DukeBoxarr client id
-  String name;
-  final String token;
-  PairedWallbox(this.id, this.name, this.token);
-
-  Map<String, String> toJson() => {'id': id, 'name': name, 'token': token};
-  factory PairedWallbox.fromJson(Map j) => PairedWallbox(j['id'], j['name'], j['token']);
-}
+export 'admin.dart' show PairedWallbox, WallboxAdmin;
 
 /// Runs on the jukebox while Settings → Wallboxes is on: lets paired
 /// wallboxes see the queue and add to it. See protocol.dart.
-class WallboxHost extends ChangeNotifier {
+class WallboxHost extends WallboxAdmin {
+  /// Android: lets Wi-Fi deliver the discovery broadcasts (set by main.dart).
+  static void Function(bool on) holdMulticast = (_) {};
+
   final HostJukebox jukebox;
   Settings get settings => jukebox.settings;
   Library get library => jukebox.library;
@@ -43,16 +37,18 @@ class WallboxHost extends ChangeNotifier {
   Timer? _progressTimer, _stateTimer, _codeTimer;
   bool _starting = false;
 
-  /// Why the server couldn't start (e.g. the port is in use).
+  @override
   String? error;
 
+  @override
   bool get running => _http != null;
 
-  /// This device's network addresses, for typing into a wallbox.
+  @override
   List<String> addresses = [];
 
   String get name => settings.jukeboxName.isNotEmpty ? settings.jukeboxName : PlexClient.deviceLabel;
 
+  @override
   List<PairedWallbox> get paired => [
         for (final j in jsonDecode(settings.pairedWallboxes) as List) PairedWallbox.fromJson(j as Map),
       ];
@@ -60,15 +56,20 @@ class WallboxHost extends ChangeNotifier {
   void _savePaired(List<PairedWallbox> list) =>
       settings.pairedWallboxes = jsonEncode([for (final w in list) w.toJson()]);
 
-  Set<String> get onlineIds => {for (final w in _sockets.values) w.id};
+  @override
+  Set<String> get onlineIds => {for (final w in _sockets.values) if (!w.console) w.id};
+
+  /// Open connections (wallboxes and web consoles).
+  Map<WebSocket, PairedWallbox> get sockets => _sockets;
 
   // ------------------------------------------------------------- pairing
 
-  /// The 6-digit code a new wallbox must enter; null when not pairing.
+  @override
   String? pairingCode;
   DateTime? pairingUntil;
   int _badTries = 0;
 
+  @override
   void startPairing() {
     final r = Random.secure();
     pairingCode = List.generate(6, (_) => r.nextInt(10)).join();
@@ -79,6 +80,7 @@ class WallboxHost extends ChangeNotifier {
     _notify();
   }
 
+  @override
   void stopPairing() {
     _codeTimer?.cancel();
     pairingCode = null;
@@ -86,6 +88,7 @@ class WallboxHost extends ChangeNotifier {
     _notify();
   }
 
+  @override
   void rename(String id, String newName) {
     final n = newName.trim();
     if (n.isEmpty) return;
@@ -97,12 +100,13 @@ class WallboxHost extends ChangeNotifier {
     for (final MapEntry(key: ws, value: w) in _sockets.entries) {
       if (w.id == id) {
         w.name = n;
-        _send(ws, {'t': 'hello', ..._hello(w)});
+        send(ws, {'t': 'hello', ...helloFor(w)});
       }
     }
     _notify();
   }
 
+  @override
   void remove(String id) {
     _savePaired(paired.where((w) => w.id != id).toList());
     for (final MapEntry(key: ws, value: w) in _sockets.entries.toList()) {
@@ -115,8 +119,11 @@ class WallboxHost extends ChangeNotifier {
 
   String _lastHello = '';
 
+  /// The server always accepts wallboxes (and serves its web console).
+  bool get alwaysOn => false;
+
   void _onSettings() {
-    final want = settings.wallboxesEnabled && !settings.isWallbox;
+    final want = (alwaysOn || settings.wallboxesEnabled) && !settings.isWallbox;
     if (want && !running && !_starting) {
       _start();
     } else if (!want && running) {
@@ -127,7 +134,7 @@ class WallboxHost extends ChangeNotifier {
     if (hello != _lastHello) {
       _lastHello = hello;
       for (final MapEntry(key: ws, value: w) in _sockets.entries) {
-        _send(ws, {'t': 'hello', ..._hello(w)});
+        send(ws, {'t': 'hello', ...helloFor(w)});
       }
     }
     _scheduleState(); // queue rules may have changed
@@ -136,13 +143,13 @@ class WallboxHost extends ChangeNotifier {
   Future<void> _start() async {
     _starting = true;
     try {
-      final http = await HttpServer.bind(InternetAddress.anyIPv4, wallboxPort);
+      final http = await HttpServer.bind(InternetAddress.anyIPv4, port);
       http.autoCompress = true; // the library copy is ~10 MB of JSON
       _http = http;
       http.listen(_handle, onError: (Object e) => debugPrint('wallbox server: $e'));
       error = null;
     } catch (e) {
-      error = 'Could not open port $wallboxPort: $e';
+      error = 'Could not open port $port: $e';
       _starting = false;
       _notify();
       return;
@@ -156,7 +163,7 @@ class WallboxHost extends ChangeNotifier {
         if (d == null || utf8.decode(d.data, allowMalformed: true) != findMessage) return;
         udp.send(utf8.encode(jsonEncode(_info())), d.address, d.port);
       });
-      Power.holdMulticast(true); // Android drops broadcasts without it
+      holdMulticast(true); // Android drops broadcasts without it
     } catch (e) {
       debugPrint('wallbox discovery unavailable: $e'); // typing the address still works
     }
@@ -178,7 +185,7 @@ class WallboxHost extends ChangeNotifier {
     _sockets.clear();
     _udp?.close();
     _udp = null;
-    Power.holdMulticast(false);
+    holdMulticast(false);
     await _http?.close(force: true);
     _http = null;
     _codeTimer?.cancel();
@@ -186,6 +193,9 @@ class WallboxHost extends ChangeNotifier {
     pairingUntil = null;
     _notify();
   }
+
+  /// The TCP port wallboxes (and the server's web console) connect to.
+  int get port => wallboxPort;
 
   bool _disposed = false;
 
@@ -195,21 +205,48 @@ class WallboxHost extends ChangeNotifier {
   }
 
   Map<String, Object> _info() =>
-      {'app': 'DukeBoxarr', 'name': name, 'port': wallboxPort, 'protocol': protocolVersion};
+      {'app': 'DukeBoxarr', 'name': name, 'port': port, 'protocol': protocolVersion};
 
-  Map<String, Object> _hello(PairedWallbox w) => {
+  /// What a wallbox is told on connecting: its name and the Plex connection.
+  Map<String, Object> helloFor(PairedWallbox w) => {
         'name': w.name,
         'jukebox': name,
         'plexUrl': settings.plexUrl,
         'plexToken': settings.plexToken,
       };
 
-  PairedWallbox? _auth(HttpRequest req) {
+  /// The token from the Authorization header, or (browsers, which can't set
+  /// headers on WebSockets or images) the ?token= query or the cookie.
+  static String? tokenOf(HttpRequest req) {
     final h = req.headers.value(HttpHeaders.authorizationHeader) ?? '';
-    if (!h.startsWith('Bearer ')) return null;
-    final token = h.substring(7);
-    return paired.where((w) => w.token == token).firstOrNull;
+    if (h.startsWith('Bearer ')) return h.substring(7);
+    if (req.uri.queryParameters['token'] case final t? when t.isNotEmpty) return t;
+    for (final c in req.cookies) {
+      if (c.name == sessionCookie) return c.value;
+    }
+    return null;
   }
+
+  static const sessionCookie = 'dukeboxarr';
+
+  PairedWallbox? _auth(HttpRequest req) {
+    final token = tokenOf(req);
+    if (token == null || token.isEmpty) return null;
+    return paired.where((w) => w.token == token).firstOrNull ?? authOther(token);
+  }
+
+  /// Server: a token that isn't a paired wallbox's (the web console's).
+  PairedWallbox? authOther(String token) => null;
+
+  /// Server: other HTTP routes (the web console's files and the Plex proxy).
+  /// [w] is who signed in, if anyone. Returns true if it answered.
+  Future<bool> handleOther(HttpRequest req, PairedWallbox? w) async => false;
+
+  /// Server: a console connected (send it the settings and wallbox list).
+  void onConsoleOpen(WebSocket ws) {}
+
+  /// Server: a command only the web console may send.
+  void onConsoleCommand(WebSocket ws, Map m) {}
 
   Future<void> _handle(HttpRequest req) async {
     final res = req.response;
@@ -222,31 +259,32 @@ class WallboxHost extends ChangeNotifier {
       if (path == '/pair' && req.method == 'POST') return await _pair(req);
 
       final w = _auth(req);
+      if (await handleOther(req, w)) return;
       if (w == null) {
         res.statusCode = HttpStatus.unauthorized;
         return await res.close();
       }
       switch (path) {
         case '/hello':
-          _json(res, _hello(w));
+          _json(res, helloFor(w));
           return;
         case '/catalog/numbers':
-          final f = await library.numbersFile();
           res.headers.contentType = ContentType.json;
-          res.write('{"version":${jsonEncode(library.catalogVersion)},"numbers":${await f.readAsString()}}');
+          res.write('{"version":${jsonEncode(library.catalogVersion)},"numbers":${await library.numbersJson() ?? '{}'}}');
           return await res.close();
         case '/catalog/library':
           res.headers.contentType = ContentType.json;
-          await res.addStream((await library.cacheFile()).openRead());
+          res.write(await library.libraryJson() ?? '{"albums":[],"songs":[],"artistGenres":{}}');
           return await res.close();
         case '/ws' when WebSocketTransformer.isUpgradeRequest(req):
           final ws = await WebSocketTransformer.upgrade(req);
           ws.pingInterval = const Duration(seconds: 5);
           _sockets[ws] = w;
           _notify();
-          _send(ws, {'t': 'hello', ..._hello(w)});
-          _send(ws, _state());
-          ws.listen((m) => _command(w, m), onDone: () {
+          send(ws, {'t': 'hello', ...helloFor(w)});
+          if (w.console) onConsoleOpen(ws);
+          send(ws, _state());
+          ws.listen((m) => _command(ws, w, m), onDone: () {
             _sockets.remove(ws);
             _notify();
           }, onError: (_) {});
@@ -297,13 +335,15 @@ class WallboxHost extends ChangeNotifier {
     _json(res, {'token': token, 'name': w.name, 'jukebox': name});
   }
 
-  void _json(HttpResponse res, Object body) {
+  void _json(HttpResponse res, Object body) => sendJson(res, body);
+
+  void sendJson(HttpResponse res, Object body) {
     res.headers.contentType = ContentType.json;
     res.write(jsonEncode(body));
     res.close();
   }
 
-  void _command(PairedWallbox w, dynamic raw) {
+  void _command(WebSocket ws, PairedWallbox w, dynamic raw) {
     if (raw is! String) return;
     final Map m;
     try {
@@ -318,7 +358,8 @@ class WallboxHost extends ChangeNotifier {
           for (final j in (m['songs'] as List? ?? const []))
             if (j is Map<String, dynamic>) library.songs[j['k']] ?? Song.fromJson(j),
         ];
-        jukebox.requestAll(songs, from: w.name);
+        // The console is the jukebox's own screen: no "from".
+        jukebox.requestAll(songs, from: w.console ? null : w.name);
       // The jukebox's own Settings decide what's allowed, as on its screen.
       case 'remove':
         jukebox.removeAt(indexOf(m['k']));
@@ -329,6 +370,9 @@ class WallboxHost extends ChangeNotifier {
         if (jukebox.current?.song.key == m['k']) jukebox.skip();
       case 'pause':
         jukebox.togglePause();
+      default:
+        if (w.console) onConsoleCommand(ws, m);
+        return;
     }
     // A refused or no-op command changes nothing: resend so the wallbox
     // drops its optimistic change.
@@ -343,7 +387,7 @@ class WallboxHost extends ChangeNotifier {
       _stateTimer = null;
       final s = _state();
       for (final ws in _sockets.keys) {
-        _send(ws, s);
+        send(ws, s);
       }
     });
   }
@@ -362,6 +406,7 @@ class WallboxHost extends ChangeNotifier {
       'aiBusy': jukebox.aiBusy,
       'error': jukebox.playbackError,
       'output': jukebox.remoteOutputName,
+      'canPlay': jukebox.canPlay,
       'pos': pos.inMilliseconds,
       'dur': dur.inMilliseconds,
     };
@@ -375,11 +420,11 @@ class WallboxHost extends ChangeNotifier {
     _sentProgress = p;
     final msg = {'t': 'progress', 'pos': p.$1.inMilliseconds, 'dur': p.$2.inMilliseconds};
     for (final ws in _sockets.keys) {
-      _send(ws, msg);
+      send(ws, msg);
     }
   }
 
-  void _send(WebSocket ws, Map<String, Object?> msg) {
+  void send(WebSocket ws, Map<String, Object?> msg) {
     try {
       ws.add(jsonEncode(msg));
     } catch (e) {

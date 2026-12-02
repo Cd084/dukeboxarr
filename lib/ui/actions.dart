@@ -19,7 +19,9 @@ void requestSong(BuildContext context, Song song) {
   } else {
     final wasIdle = jb.idle;
     jb.request(song);
-    msg = wasIdle
+    msg = !jb.canPlay
+        ? '“${song.title}” added — it plays once a Plex player is chosen in Settings'
+        : wasIdle
         ? 'Now playing “${song.title}”'
         : jb.current?.random == true && jb.queue.length == 1
             ? '“${song.title}” plays next'

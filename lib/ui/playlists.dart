@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../browse.dart';
@@ -45,7 +46,8 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
       _Group(s.plexUserTitle.isEmpty ? 'Your playlists' : '${s.plexUserTitle}\'s playlists', client,
           _nonEmpty(await client.playlists())),
     ];
-    if (!s.showSharedPlaylists) return groups;
+    // The web console can't switch Plex users (the server holds the sign-in).
+    if (!s.showSharedPlaylists || kIsWeb) return groups;
 
     // Other Plex Home users. The account owner's playlists are readable with
     // the sign-in token; other users need switching to, which is skipped for

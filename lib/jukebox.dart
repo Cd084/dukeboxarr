@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'ai_dj.dart';
+import 'core/foundation.dart';
 import 'library.dart';
 import 'models.dart';
 import 'output.dart';
@@ -42,6 +40,10 @@ abstract class Jukebox extends ChangeNotifier {
 
   /// False on a wallbox that can't reach its jukebox right now.
   bool get acceptsRequests => true;
+
+  /// False when there's nowhere to play (a server with no Plex player
+  /// chosen): requests wait in the queue.
+  bool get canPlay => true;
 
   /// What plays after the current song, if anything is lined up.
   QueueItem? get nextUp =>
@@ -108,7 +110,11 @@ class HostJukebox extends Jukebox {
   Map<String, List<Song>>? _genreIndex;
   final _subs = <StreamSubscription>[];
 
-  HostJukebox(this.library, this.settings, this.output) : ai = AiDj(settings, library) {
+  /// Makes an output for the jukebox's own speakers; null on the server,
+  /// which has none and can only play on Plex players.
+  final AudioOutput Function()? localOutput;
+
+  HostJukebox(this.library, this.settings, this.output, {this.localOutput}) : ai = AiDj(settings, library) {
     library.addListener(() => _genreIndex = null);
     settings.addListener(_onSettings);
     _attach();
@@ -122,7 +128,7 @@ class HostJukebox extends Jukebox {
   /// and Tautulli and play counts update. Remote players report themselves.
   void _report(String state, {Song? song, bool finished = false}) {
     final s = song ?? current?.song;
-    if (s == null || !settings.reportToPlex || output is! LocalOutput) return;
+    if (s == null || !settings.reportToPlex || !output.isLocal) return;
     var (pos, dur) = progress.value;
     if (dur == Duration.zero) dur = Duration(milliseconds: s.durationMs);
     // A song that played to the end is reported at its end, so Plex counts it.
@@ -164,11 +170,22 @@ class HostJukebox extends Jukebox {
     playing = false;
     notifyListeners();
     final cur = current;
-    if (cur != null) await output.play(cur.song, library.client.streamUrl(cur.song.partKey));
+    if (cur != null) {
+      await output.play(cur.song, library.client.streamUrl(cur.song.partKey));
+    } else if (queue.isNotEmpty && output.available && playbackError == noOutputMessage) {
+      // Songs were waiting for somewhere to play.
+      playbackError = null;
+      await next();
+    }
   }
 
+  static const noOutputMessage = 'No Plex player chosen. Choose one in Settings → Output.';
+
   @override
-  String? get remoteOutputName => output is LocalOutput ? null : output.name;
+  String? get remoteOutputName => output.isLocal || !output.available ? null : output.name;
+
+  @override
+  bool get canPlay => output.available;
 
   @override
   int requestAll(Iterable<Song> songs, {String? from}) {
@@ -234,6 +251,14 @@ class HostJukebox extends Jukebox {
   /// [overlap] starts the next song while the current one fades out over
   /// that time; if nothing is lined up, the current song just plays on.
   Future<void> next({bool finished = false, Duration? overlap}) async {
+    if (!output.available) {
+      // Nowhere to play (server with no Plex player chosen): keep the queue.
+      if (current case final prev? when !prev.random) queue.insert(0, prev);
+      current = null;
+      playbackError = noOutputMessage;
+      notifyListeners();
+      return;
+    }
     final item = _takeNext();
     if (overlap != null && item == null) return;
     _overlappedFrom = null;
@@ -292,7 +317,7 @@ class HostJukebox extends Jukebox {
     outputError = null;
     final id = settings.outputId;
     if (id.isEmpty) {
-      if (output is! LocalOutput) await setOutput(LocalOutput());
+      if (!output.isLocal) await setOutput(localOutput?.call() ?? NoOutput());
       return;
     }
     var serverId = settings.serverId;
@@ -308,8 +333,19 @@ class HostJukebox extends Jukebox {
     debugPrint('playback error: $e');
     if (output is PlexRemoteOutput) {
       // Don't skip through the queue on a dead player: play here instead.
-      outputError = '${output.name} is not responding — playing on this device';
-      setOutput(LocalOutput());
+      final local = localOutput;
+      if (local != null) {
+        outputError = '${output.name} is not responding — playing on this device';
+        setOutput(local());
+        return;
+      }
+      // The server has nowhere else to play: stop, keep the queue, and try
+      // the player again when play is pressed.
+      if (current case final cur? when !cur.random) queue.insert(0, cur);
+      current = null;
+      playbackError = '${output.name} is not responding. Press play to try again.';
+      progress.value = (Duration.zero, Duration.zero);
+      notifyListeners();
       return;
     }
     final cur = current;
@@ -483,14 +519,13 @@ class HostJukebox extends Jukebox {
   void _remember(QueueItem item) {
     _history.insert(0, (key: item.song.key, random: item.random, at: DateTime.now()));
     if (_history.length > _historyMax) _history.removeLast();
-    SharedPreferences.getInstance().then((p) => p.setStringList('history2', [
-          for (final h in _history) '${h.random ? 'r' : 'q'}${h.at.millisecondsSinceEpoch}:${h.key}'
-        ]));
+    settings.playHistory = [
+      for (final h in _history) '${h.random ? 'r' : 'q'}${h.at.millisecondsSinceEpoch}:${h.key}'
+    ];
   }
 
-  Future<void> _loadHistory() async {
-    final p = await SharedPreferences.getInstance();
-    for (final h in p.getStringList('history2') ?? const <String>[]) {
+  void _loadHistory() {
+    for (final h in settings.playHistory) {
       final colon = h.indexOf(':');
       if (colon < 2) continue;
       final ms = int.tryParse(h.substring(1, colon));

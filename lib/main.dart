@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -9,10 +10,12 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'browse.dart';
 import 'fullscreen.dart';
+import 'admin.dart';
+import 'console/console_app.dart';
 import 'jukebox.dart';
 import 'library.dart';
+import 'local_output.dart';
 import 'media_session.dart';
-import 'output.dart';
 import 'plex_client.dart';
 import 'power.dart';
 import 'settings.dart';
@@ -25,6 +28,8 @@ import 'wallbox/host.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // In a browser this is the DukeBoxarr server's web console.
+  if (kIsWeb) return runConsole();
   MediaKit.ensureInitialized();
   await initWindow();
   PlexClient.appVersion = (await PackageInfo.fromPlatform()).version;
@@ -39,6 +44,7 @@ Future<void> main() async {
     PlexClient.deviceLabel = i.name.isNotEmpty ? i.name : i.model;
   }
 
+  WallboxHost.holdMulticast = Power.holdMulticast;
   final settings = await Settings.load();
 
   // Full screen from the start if set, and whenever the setting changes.
@@ -67,8 +73,9 @@ class _Graph {
   final Jukebox jukebox;
   final Browse browse;
   final WallboxHost? host;
+  final JukeboxAdmin? admin;
   final VoidCallback _dispose;
-  _Graph(this.library, this.jukebox, this.browse, this.host, this._dispose);
+  _Graph(this.library, this.jukebox, this.browse, this.host, this._dispose, [this.admin]);
 
   static JukeboxAudioHandler? _audio;
 
@@ -106,7 +113,7 @@ class _Graph {
       });
     }
 
-    final jukebox = HostJukebox(library, settings, LocalOutput());
+    final jukebox = HostJukebox(library, settings, LocalOutput(), localOutput: LocalOutput.new);
     if (settings.isConfigured) library.init();
     library.startAutoSync();
     if (settings.outputId.isNotEmpty) jukebox.applyOutputSetting();
@@ -122,13 +129,15 @@ class _Graph {
 
     jukebox.addListener(hold);
     final host = WallboxHost(jukebox);
+    final admin = LocalAdmin(settings, library, jukebox);
     return _Graph(library, jukebox, browse, host, () {
       _audio?.detach();
       if (holding) Power.holdForPlayback(false);
+      admin.dispose();
       host.dispose();
       jukebox.dispose();
       library.dispose();
-    });
+    }, admin);
   }
 
   void dispose() => _dispose();
@@ -180,6 +189,7 @@ class _RootState extends State<_Root> {
         jukebox: _graph.jukebox,
         browse: _graph.browse,
         wallboxHost: _graph.host,
+        admin: _graph.admin,
         updates: widget.updates,
         child: const DukeBoxarrApp(),
       );

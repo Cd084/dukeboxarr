@@ -2,6 +2,11 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## 0.16.0 — 2026-12-02
+
+- **Docker server with a web console.** DukeBoxarr can run as a server: a jukebox with no screen of its own that plays on a Plex player and runs all the time. Its screen is a web page (`http://<server>:47474`) with the usual albums, keypad, search, playlists and queue, plus its Settings. DukeBoxarr apps pair with it as wallboxes. The image is `ghcr.io/cd084/dukeboxarr`; see the README.
+- When nothing can play a request (a server with no Plex player chosen), the song waits in the queue and the message says so, instead of "Now playing".
+
 ## 0.15.0 — 2026-12-01
 
 - **Random button** on the bottom bar: picks a random selection (within the current filter, if any) and shows it as the first card, followed by the cards after it. Page flips carry on from there; the letter bar goes back to normal pages.

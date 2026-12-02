@@ -1,11 +1,12 @@
 import 'package:flutter/widgets.dart';
 
+import 'admin.dart';
 import 'jukebox.dart';
 import 'library.dart';
 import 'models.dart';
 import 'settings.dart';
 import 'updates.dart';
-import 'wallbox/host.dart';
+import 'wallbox/admin.dart';
 
 /// What the album grid is showing: an optional filter plus the entry the
 /// current page is anchored to (so the position survives resizes/re-filters).
@@ -90,7 +91,11 @@ class AppScope extends InheritedWidget {
   final Browse browse;
 
   /// On a jukebox: the server wallboxes connect to. Null on a wallbox.
-  final WallboxHost? wallboxHost;
+  final WallboxAdmin? wallboxHost;
+
+  /// On a jukebox (and the web console): what Settings does besides
+  /// changing settings. Null on a wallbox.
+  final JukeboxAdmin? admin;
 
   /// New-version check (GitHub Releases).
   final Updates updates;
@@ -102,6 +107,7 @@ class AppScope extends InheritedWidget {
     required this.jukebox,
     required this.browse,
     this.wallboxHost,
+    this.admin,
     required this.updates,
     required super.child,
   });

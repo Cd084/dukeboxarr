@@ -1,0 +1,12 @@
+# The DukeBoxarr server's dependencies (plain Dart, no Flutter). The server
+# is built from the app's own lib/ and bin/ copied next to this file; see
+# tool/build_server.sh and the Dockerfile.
+name: dukebox
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  http: ^1.6.0
+  web_socket_channel: ^3.0.3

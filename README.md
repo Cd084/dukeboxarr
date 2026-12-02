@@ -4,6 +4,8 @@ An old-school touch-screen jukebox for a Plex music library. Browse album "title
 
 It's built with Flutter. It runs on Windows, Ubuntu and Android 15+. It's designed for a touch-screen laptop or a tablet connected to an amp. Extra tablets or PCs can be added as **wallboxes**, which add songs to the jukebox's queue from another room or table.
 
+It can also run as a **server in Docker**: a jukebox with no screen of its own that plays on a Plex player, with its screen in any web browser. See [Docker](#docker-server--web-console).
+
 DukeBoxarr is an independent, free project. It is not affiliated with or endorsed by Plex.
 
 | | |
@@ -43,6 +45,56 @@ sudo apt install ./dukeboxarr_<version>_amd64.deb
 - **Playing with the screen off:** while music plays, DukeBoxarr shows a "now playing" notification with lock-screen controls, and keeps the CPU and Wi-Fi awake so the stream from Plex isn't cut.
 - **Settings → Background playback:** tap **Allow** so Android doesn't restrict DukeBoxarr's battery use. On Samsung tablets, also set Settings → Apps → DukeBoxarr → Battery → **Unrestricted**, and make sure DukeBoxarr isn't in "Sleeping apps".
 - **Full screen** hides Android's status and navigation bars.
+
+### Docker (server + web console)
+
+The server is a jukebox without a screen, for a home server or NAS. It runs all the time, holds the queue, does random and AI play, and sends each song to a **Plex player**: a Plex app on a TV or streamer, Plexamp, or [HouseCast](https://github.com/Cd084/HouseCast). It has no speakers of its own.
+
+Its screen is the **web console**: open `http://<server>:47474` in any browser to get the usual jukebox screen (albums, keypad, search, playlists, queue) and its Settings. DukeBoxarr apps can also pair with it as [wallboxes](#wallboxes), on the same port.
+
+**Run it** with the [`docker-compose.yml`](docker-compose.yml) in this repository:
+
+```sh
+docker compose up -d
+```
+
+Or with `docker run`:
+
+```sh
+docker run -d --name dukeboxarr --restart unless-stopped --network host \
+  -v ./data:/data -e DUKEBOXARR_NAME=Jukebox ghcr.io/cd084/dukeboxarr:latest
+```
+
+**Set it up:** open `http://<server>:47474`.
+1. Sign in with Plex (or paste a token) and **Save & connect**. The server reads your library; this takes a minute or two for a big one.
+2. Settings → Output → **Find Plex players**, and choose where the music plays.
+
+**Networking:**
+- **Host networking** (above) is simplest: DukeBoxarr apps find the server by themselves when pairing.
+- With **published ports** instead (`-p 47474:47474 -p 47475:47475/udp`), the apps can't find it by themselves: type the server's address when pairing. Set `DUKEBOXARR_ADDRESS` so Settings shows the right address.
+- On a **macvlan** network, give the container its own fixed IP on your LAN. Discovery works there too.
+
+**Settings** (environment variables, all optional):
+
+| Variable | |
+|---|---|
+| `DUKEBOXARR_NAME` | The name wallboxes and the Plex dashboard show. Default `Server`. |
+| `DUKEBOXARR_PASSWORD` | A password for the web console. Without one, anyone on your network can open it, Settings included (a Settings PIN can lock those). |
+| `DUKEBOXARR_PORT` | The port for the web console and wallboxes. Default `47474`. Wallboxes look for `47474`, so only change it if you type the address when pairing. |
+| `DUKEBOXARR_ADDRESS` | The address shown for pairing wallboxes, if the container can't see its real one. |
+| `PLEX_URL`, `PLEX_TOKEN`, `PLEX_LIBRARY` | Connect to Plex on the first start, instead of in the web console. |
+| `TZ` | Time zone for the times in the log. |
+
+**Data:** settings, the library cache and the album numbers are kept in `/data`. Keep that volume so numbers stay the same.
+
+**Update:** `docker compose pull && docker compose up -d`. The web console comes with the server, so browsers get the new version when they reload.
+
+**Good to know:**
+- Keep it on your home network. If you want HTTPS, put a reverse proxy in front of it, at the root of its own (sub)domain.
+- Requests made in the web console wait in the queue until a Plex player is chosen.
+- Each browser keeps its own display settings (cards per screen, number keypad).
+- The web console doesn't list other Plex Home users' playlists.
+- The image is for x86-64 (amd64).
 
 ---
 
@@ -88,7 +140,7 @@ When the queue is empty, DukeBoxarr chooses the next song itself.
 - **A Plex player:** a Plex app on a TV or streamer, Plexamp, or [HouseCast](https://github.com/Cd084/HouseCast) for the whole house. DukeBoxarr stays in charge of the queue:
   - It tells the player which song to play and checks its progress every second to know when the song ends.
   - Pause and skip control the player.
-  - If the player stops responding, playback switches back to this device and a warning appears in the top bar.
+  - If the player stops responding, playback switches back to this device and a warning appears in the top bar. (The [Docker server](#docker-server--web-console) has no speakers: it stops and keeps the queue, and play tries again.)
 
 ### Wallboxes
 Wallboxes are extra tablets or PCs running DukeBoxarr, like the wall-mounted selectors at diner tables. The device that plays the music is **the jukebox**; a wallbox adds songs to its queue.
@@ -291,6 +343,7 @@ You can compare models on your own library with the live test (see [Building](#b
   - **your Ollama server**, if you turn on the AI DJ;
   - **GitHub**, to check for new versions (can be turned off);
   - **wallboxes** on your network, if you turn them on. Only paired wallboxes can see the library or add songs.
+- The Docker server's **web console** is open to your network unless you set `DUKEBOXARR_PASSWORD`. Browsers never get your Plex token: the server fetches album art and playlists for them.
 - There are no ads, no analytics and no tracking.
 - With **Report playback to Plex** on, plays appear in your Plex server's history like any other Plex app's.
 
@@ -313,6 +366,15 @@ flutter build windows --release      # build to build\windows\x64\runner\Release
 flutter test                         # unit tests
 ```
 
+**The Docker server** (`bin/server.dart`) is plain Dart, with no Flutter: the jukebox core in `lib/` avoids Flutter there (see `lib/core/`). Its web console is the Flutter app built for the web, which switches to console mode in a browser.
+
+```sh
+docker build -t dukeboxarr .                       # the image
+./tool/build_server.sh                             # just the server, to build/server/
+flutter build web --release --no-web-resources-cdn # just the web console, to build/web/
+DUKEBOXARR_WEB=build/web DUKEBOXARR_DATA=/tmp/dbx build/server/dukeboxarr-server
+```
+
 ### Releasing
 
 **Make a release:**
@@ -328,6 +390,7 @@ flutter test                         # unit tests
 4. Commit, then tag: `git tag vX.Y.Z` and `git push --tags`.
    - Pushing the tag starts the **Release** GitHub Action.
    - It builds the Windows installer, the Ubuntu .deb and the Android APK on GitHub's machines and attaches them to the GitHub Release for that tag.
+   - It also pushes the Docker image to `ghcr.io/cd084/dukeboxarr` as `:<version>` and `:latest`.
    - Installed copies find the new release through the update check, so attach the APK and installers with their usual names (`.apk`, `-Setup-<version>.exe`, `.deb`).
    - The APK is signed with the release key, stored as the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` repository secrets.
    - Releases are not marked as pre-releases: the in-app update check only sees GitHub's "latest release".
@@ -360,6 +423,11 @@ flutter test test/ai_dj_live_test.dart
 | `lib/output.dart` | Outputs: this device (media_kit) and remote Plex player |
 | `lib/wallbox/` | Wallboxes: the jukebox's server (`host.dart`), the wallbox side (`client.dart`) and the messages they share (`protocol.dart`) |
 | `lib/updates.dart` | GitHub release check and Android self-update |
+| `lib/admin.dart` | What the jukebox's Settings screen does: directly, or on the server from the web console |
+| `lib/core/` | Small stand-ins so the jukebox core also runs without Flutter (the server) and in a browser |
+| `bin/server.dart`, `lib/server/` | The Docker server, and its web console's server side |
+| `lib/console/` | The web console: the server's screen in a browser |
+| `Dockerfile`, `server/pubspec.yaml`, `tool/build_server.sh` | Building the server and the Docker image |
 | `lib/settings.dart` | All settings and their defaults |
 | `lib/ui/` | Screens: grid, cards, keypad, search, playlists, queue, settings, PIN |
 | `installer/dukeboxarr.iss` | Inno Setup installer script |
@@ -368,7 +436,7 @@ flutter test test/ai_dj_live_test.dart
 | `linux/packaging/` | Linux menu entry and icon |
 | `tool/build_android.ps1` | Builds the signed Android APK |
 | `android/app/proguard-rules.pro` | Stops release-build code shrinking from breaking plugins |
-| `.github/workflows/release.yml` | Builds the installers for each release tag |
+| `.github/workflows/release.yml` | Builds the installers and the Docker image for each release tag |
 
 ---
 

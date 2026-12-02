@@ -1,14 +1,18 @@
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'core/foundation.dart';
+import 'core/prefs.dart';
 
 class Settings extends ChangeNotifier {
-  final SharedPreferences _p;
+  final Prefs _p;
   Settings._(this._p);
 
-  static Future<Settings> load() async {
-    final p = await SharedPreferences.getInstance();
+  /// The underlying store (the web console mirrors the server's).
+  Prefs get prefs => _p;
+
+  /// Loads this device's settings, or the given [prefs].
+  static Future<Settings> load([Prefs? prefs]) async {
+    final p = prefs ?? await loadPrefs();
     if (p.getString('clientId') == null) {
       final r = Random.secure();
       await p.setString('clientId',
@@ -284,4 +288,11 @@ class Settings extends ChangeNotifier {
   set ollamaUrl(String v) => _set('ollamaUrl', v.trim().replaceAll(RegExp(r'/+$'), ''));
   set aiModel(String v) => _set('aiModel', v);
   set aiLookbackHours(int v) => _set('aiLookbackHours', v);
+
+  /// Play history (see HostJukebox); saved without notifying listeners.
+  List<String> get playHistory => _p.getStringList('history2') ?? const [];
+  set playHistory(List<String> v) => _p.setStringList('history2', v);
+
+  /// Lets listeners know about a change made straight to [prefs].
+  void changed() => notifyListeners();
 }

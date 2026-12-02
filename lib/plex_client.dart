@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'core/foundation.dart';
+
 class PlexException implements Exception {
   final String message;
   PlexException(this.message);
@@ -60,7 +62,8 @@ class PlexClient {
     'X-Plex-Device': 'DukeBoxarr',
     // Header values must be ASCII.
     'X-Plex-Device-Name': 'DukeBoxarr (${deviceLabel.replaceAll(RegExp(r'[^\x20-\x7E]'), '')})',
-    'X-Plex-Platform': switch (Platform.operatingSystem) {
+    'X-Plex-Platform': switch (kIsWeb ? 'web' : Platform.operatingSystem) {
+      'web' => 'Web',
       'windows' => 'Windows',
       'android' => 'Android',
       'linux' => 'Linux',

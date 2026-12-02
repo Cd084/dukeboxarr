@@ -1,14 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../admin.dart';
 import '../browse.dart';
-import '../jukebox.dart';
 import '../plex_client.dart';
 import '../power.dart';
 import '../settings.dart';
 import '../wallbox/client.dart';
 import '../wallbox/protocol.dart';
+import '../console/console_admin.dart';
 import 'pin.dart';
 import 'theme.dart';
 
@@ -61,8 +63,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _pairCode = TextEditingController();
   }
 
-  /// Settings that only the jukebox has (this screen is also used on wallboxes).
-  HostJukebox get _host => AppScope.of(context).jukebox as HostJukebox;
+  /// The jukebox's Settings actions (this screen is also used on wallboxes,
+  /// which have none). In the web console they run on the server.
+  JukeboxAdmin get _admin => AppScope.of(context).admin!;
+
+  /// The web console of the DukeBoxarr server (no speakers, settings live
+  /// on the server).
+  bool get _console => AppScope.of(context).admin?.console ?? false;
 
   /// Lets you pick a Plex Home user (PIN if they have one), then re-syncs
   /// the library as that user, since restricted users see less.
@@ -72,7 +79,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     List<PlexHomeUser> users;
     try {
-      users = await PlexClient.homeUsers(s.clientId, s.plexAccountToken);
+      users = await _admin.homeUsers();
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('$e')));
       return;
@@ -92,7 +99,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 CircleAvatar(
                   radius: 24,
                   backgroundColor: Jb.ink,
-                  foregroundImage: u.thumb == null ? null : NetworkImage(u.thumb!),
+                  // plex.tv avatars can't be shown from a web page (no CORS).
+                  foregroundImage: u.thumb == null || kIsWeb ? null : NetworkImage(u.thumb!),
                   child: Text(u.title.isEmpty ? '?' : u.title[0].toUpperCase()),
                 ),
                 const SizedBox(width: 16),
@@ -120,23 +128,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _connMsg = 'Switching to ${user.title}…';
     });
     try {
-      var serverId = s.serverId;
-      if (serverId.isEmpty) {
-        serverId = await app.library.client.machineId() ?? '';
-        s.serverId = serverId;
-      }
-      final serverToken =
-          await PlexClient.switchHomeUser(s.clientId, s.plexAccountToken, user.uuid, serverId, pin: pin);
-      // The account's admin user is "no switched user".
-      if (user.admin) {
-        await s.setPlexUser('', '', serverToken);
-      } else {
-        await s.setPlexUser(user.title, user.uuid, serverToken, userToken: PlexClient.homeUserToken(user.uuid));
-      }
+      setState(() => _connMsg = 'Switching to ${user.title} and re-syncing the library…');
+      await _admin.switchUser(user, pin);
       _token.text = s.plexAccountToken;
-      app.library.resetClient();
-      setState(() => _connMsg = 'Now playing as ${user.title}. Re-syncing library…');
-      await app.library.sync();
       if (mounted) setState(() => _connMsg = 'Now playing as ${user.title}.');
     } catch (e) {
       if (mounted) setState(() => _connMsg = 'Could not switch user: $e');
@@ -157,8 +151,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _findPlayers() async {
     setState(() => _scanning = true);
-    final app = AppScope.of(context);
-    final found = await app.library.client.players(plexTvToken: app.settings.plexTvToken);
+    List<PlexPlayer> found;
+    try {
+      found = await _admin.findPlayers();
+    } catch (e) {
+      found = const [];
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
     if (!mounted) return;
     setState(() {
       _players = found;
@@ -172,8 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _chooseOutput(String id) async {
     final app = AppScope.of(context);
     final p = _playerChoices(app.settings).where((p) => p.id == id).firstOrNull;
-    await app.settings.setOutput(id, p?.name ?? '', p?.uris ?? const []);
-    await _host.applyOutputSetting();
+    await _admin.chooseOutput(id.isEmpty ? null : p ?? PlexPlayer(id, app.settings.outputName, '', app.settings.outputUris));
   }
 
   Future<void> _loadModels() async {
@@ -181,7 +179,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     app.settings.ollamaUrl = _ollama.text;
     setState(() => _aiMsg = 'Contacting Ollama…');
     try {
-      final models = await _host.ai.models();
+      final models = await _admin.aiModels();
       setState(() {
         _models = models;
         _aiMsg = '${models.length} models available. A small, fast model works best (e.g. a 7–9B model).';
@@ -206,9 +204,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _signIn() async {
-    final id = AppScope.of(context).settings.clientId;
+    final admin = _admin;
     try {
-      final pin = await PlexClient.createPin(id);
+      final pin = await admin.createPin();
       setState(() => _pinCode = pin.code);
       _pinTimer?.cancel();
       var tries = 0;
@@ -218,11 +216,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           setState(() => _pinCode = null);
           return;
         }
-        final token = await PlexClient.checkPin(id, pin.id);
-        if (token != null && mounted) {
+        final String? token;
+        try {
+          token = await admin.checkPin(pin.id);
+        } catch (_) {
+          return; // try again on the next tick
+        }
+        if (token case final tok? when mounted) {
           t.cancel();
           setState(() {
-            _token.text = token;
+            _token.text = tok;
             _pinCode = null;
             _connMsg = 'Signed in to Plex.';
           });
@@ -234,22 +237,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _connect() async {
-    final app = AppScope.of(context);
+    final admin = _admin;
     setState(() {
       _busy = true;
       _connMsg = 'Testing connection…';
     });
     try {
-      final sections = await PlexClient(_url.text.trim(), _token.text.trim(), app.settings.clientId).musicSections();
-      if (sections.isEmpty) throw PlexException('Connected, but no music libraries found');
-      if (!sections.containsKey(_lib.text.trim())) {
-        _lib.text = sections.keys.first;
-      }
-      await app.settings.setPlex(_url.text, _token.text, _lib.text);
-      app.library.resetClient();
-      setState(() => _connMsg = 'Connected. Libraries: ${sections.keys.join(', ')}');
-      if (widget.setup) {
-        unawaited(app.library.sync());
+      final r = await admin.connect(_url.text, _token.text, _lib.text);
+      _lib.text = r.library;
+      setState(() => _connMsg = 'Connected. Libraries: ${r.sections.join(', ')}');
+      // (The server syncs by itself when the connection changes.)
+      if (widget.setup && !admin.console) {
+        unawaited(admin.sync());
       }
     } catch (e) {
       setState(() => _connMsg = 'Could not connect: $e');
@@ -272,11 +271,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: const TextStyle(color: Jb.neon, fontSize: 26)),
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([s, app.library, app.jukebox, ?app.wallboxHost]),
+        listenable: Listenable.merge([s, app.library, app.jukebox, ?app.wallboxHost, ?app.admin]),
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            if (widget.setup) ..._roleChooser(s),
+            if (widget.setup && !_console) ..._roleChooser(s),
+            if (_console && widget.setup)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                    'This is the DukeBoxarr server. Connect it to Plex, then choose a Plex player to play on '
+                    '(Settings → Output).',
+                    style: TextStyle(color: Jb.chrome, fontSize: 16)),
+              ),
             _section('PLEX SERVER'),
             Row(children: [
               Expanded(flex: 3, child: _field(_url, 'Server URL', 'http://192.168.1.10:32400')),
@@ -313,24 +320,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(width: 16),
               if (_connMsg != null) Expanded(child: Text(_connMsg!, style: const TextStyle(color: Jb.chrome))),
             ]),
-            if (!widget.setup || app.library.loading || app.library.entries.isNotEmpty) ...[
+            if (!widget.setup || _admin.library.loading || _admin.library.entries > 0) ...[
               const SizedBox(height: 12),
               Row(children: [
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
-                  onPressed: app.library.loading ? null : app.library.sync,
+                  onPressed: _admin.library.loading ? null : _admin.sync,
                   icon: const Icon(Icons.sync),
                   label: const Text('Re-sync library'),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Text(
-                    app.library.loading
-                        ? app.library.status
-                        : app.library.error ??
-                            '${app.library.songs.length} songs · ${app.library.entries.length} selections'
-                                '${app.library.syncedAt == null ? '' : ' · synced ${app.library.syncedAt.toString().substring(0, 16)}'}',
-                    style: TextStyle(color: app.library.error != null ? Colors.redAccent : Jb.chrome),
+                    _admin.library.loading
+                        ? _admin.library.status
+                        : _admin.library.error ??
+                            '${_admin.library.songs} songs · ${_admin.library.entries} selections'
+                                '${_admin.library.syncedAt == null ? '' : ' · synced ${_admin.library.syncedAt.toString().substring(0, 16)}'}',
+                    style: TextStyle(color: _admin.library.error != null ? Colors.redAccent : Jb.chrome),
                   ),
                 ),
               ]),
@@ -338,7 +345,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Row(children: [
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
-                  onPressed: _busy || app.library.loading ? null : _switchUser,
+                  onPressed: _busy || _admin.library.loading ? null : _switchUser,
                   icon: const Icon(Icons.switch_account),
                   label: const Text('Switch user'),
                 ),
@@ -360,12 +367,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _switch('Allow bumping a queued song to the top', s.allowBump, (v) => s.allowBump = v),
               _switch('Random play when the queue is empty', s.randomWhenEmpty, (v) => s.randomWhenEmpty = v,
                   sub: 'Picks songs matching the genres of recently played tracks'),
-              _stepper('Song overlap (seconds)', s.overlapSeconds, 0, 12, (v) => s.overlapSeconds = v),
-              const Text(
-                  'The next song starts this many seconds before the current one ends, while the ending song '
-                  'fades out, like radio. 0 = off; 2–3 s is a good start. Applies when playing on this device '
-                  '(Plex players use their own crossfade setting). Skipping still cuts straight away.',
-                  style: TextStyle(color: Jb.chrome)),
+              if (!_console) ...[
+                _stepper('Song overlap (seconds)', s.overlapSeconds, 0, 12, (v) => s.overlapSeconds = v),
+                const Text(
+                    'The next song starts this many seconds before the current one ends, while the ending song '
+                    'fades out, like radio. 0 = off; 2–3 s is a good start. Applies when playing on this device '
+                    '(Plex players use their own crossfade setting). Skipping still cuts straight away.',
+                    style: TextStyle(color: Jb.chrome)),
+              ],
               _section('AI DJ (OLLAMA)'),
               _switch('Use AI for random play', s.aiEnabled, (v) => s.aiEnabled = v,
                   sub: 'An AI model picks songs that fit what people requested recently. '
@@ -414,10 +423,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onSelected: (_) => s.aiLookbackHours = h,
                   ),
               ]),
-              if (_host.aiError != null)
+              if (_admin.aiError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text('Last AI error: ${_host.aiError}',
+                  child: Text('Last AI error: ${_admin.aiError}',
                       maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.redAccent)),
                 ),
               _section('LIBRARY SYNC'),
@@ -439,12 +448,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 groupValue: s.outputId,
                 onChanged: (id) => _chooseOutput(id ?? ''),
                 child: Column(children: [
-                  const RadioListTile<String>(
-                    contentPadding: EdgeInsets.zero,
-                    value: '',
-                    title: Text('This device', style: TextStyle(fontSize: 18)),
-                    subtitle: Text('Speakers or whatever this device is plugged into'),
-                  ),
+                  if (_admin.hasLocalOutput)
+                    const RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      value: '',
+                      title: Text('This device', style: TextStyle(fontSize: 18)),
+                      subtitle: Text('Speakers or whatever this device is plugged into'),
+                    ),
+                  if (!_admin.hasLocalOutput && s.outputId.isEmpty && _players.isEmpty)
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('No player chosen yet: the server has no speakers of its own. '
+                            'Find your Plex players and choose one.',
+                            style: TextStyle(color: Colors.amberAccent, fontSize: 16)),
+                      ),
+                    ),
                   for (final p in _playerChoices(s))
                     RadioListTile<String>(
                       contentPadding: EdgeInsets.zero,
@@ -469,14 +489,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: TextStyle(color: Jb.chrome)),
                 ),
               ]),
-              if (app.jukebox.outputError != null)
+              if (_admin.outputError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(app.jukebox.outputError!, style: const TextStyle(color: Colors.redAccent)),
+                  child: Text(_admin.outputError!, style: const TextStyle(color: Colors.redAccent)),
                 ),
-              _switch('Report playback to Plex', s.reportToPlex, (v) => s.reportToPlex = v,
-                  sub: 'Shows DukeBoxarr in the Plex Dashboard and Tautulli, and updates play counts. '
-                      'Plays count toward the signed-in Plex user. (Plex players report themselves.)'),
+              if (!_console)
+                _switch('Report playback to Plex', s.reportToPlex, (v) => s.reportToPlex = v,
+                    sub: 'Shows DukeBoxarr in the Plex Dashboard and Tautulli, and updates play counts. '
+                        'Plays count toward the signed-in Plex user. (Plex players report themselves.)'),
               ..._wallboxesSection(app),
               if (Power.supported) ...[
                 _section('BACKGROUND PLAYBACK'),
@@ -560,12 +581,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ];
 
   List<Widget> _displaySection(Settings s) => [
-        _section('DISPLAY'),
-        _switch('Keep the screen on', s.keepScreenOn, (v) => s.keepScreenOn = v,
-            sub: 'Stops the screen, and the computer, from going to sleep while DukeBoxarr is open'),
-        _switch('Full screen', s.fullScreen, (v) => s.fullScreen = v,
-            sub: 'F11 also toggles it (unless a Settings PIN is set)'),
-        if (!s.isWallbox)
+        _section(kIsWeb ? 'DISPLAY (THIS BROWSER)' : 'DISPLAY'),
+        if (!kIsWeb) ...[
+          _switch('Keep the screen on', s.keepScreenOn, (v) => s.keepScreenOn = v,
+              sub: 'Stops the screen, and the computer, from going to sleep while DukeBoxarr is open'),
+          _switch('Full screen', s.fullScreen, (v) => s.fullScreen = v,
+              sub: 'F11 also toggles it (unless a Settings PIN is set)'),
+        ],
+        if (!s.isWallbox && !kIsWeb)
           _switch('Show other Plex Home users\' playlists', s.showSharedPlaylists,
               (v) => s.showSharedPlaylists = v,
               sub: 'Lists their playlists under yours on the Playlists screen. '
@@ -577,9 +600,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   List<Widget> _aboutSection() => [
         _section('ABOUT'),
-        Text('DukeBoxarr  v${PlexClient.appVersion}', style: const TextStyle(fontSize: 18, color: Jb.chrome)),
+        Text(_console ? 'DukeBoxarr server  v${PlexClient.appVersion}' : 'DukeBoxarr  v${PlexClient.appVersion}',
+            style: const TextStyle(fontSize: 18, color: Jb.chrome)),
         const SizedBox(height: 6),
-        ListenableBuilder(listenable: AppScope.of(context).updates, builder: (context, _) => _updateRow()),
+        if (_console)
+          const Text('To update the server, pull the new Docker image and recreate the container.',
+              style: TextStyle(color: Jb.chrome))
+        else
+          ListenableBuilder(listenable: AppScope.of(context).updates, builder: (context, _) => _updateRow()),
         const SizedBox(height: 6),
         const Text(
             'Copyright © 2026 Cd084. Free software under the GNU General Public License v3: you may share '
@@ -675,12 +703,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'same numbers and add songs to its queue, and they show the queue. The queue settings above '
           '(removing, skipping, bumping, random play) apply on them too.',
           style: TextStyle(color: Jb.chrome)),
-      _switch('Let wallboxes connect', s.wallboxesEnabled, (v) => s.wallboxesEnabled = v,
-          sub: host.running
-              ? 'Address: ${host.addresses.isEmpty ? '?' : host.addresses.join(' or ')}  (port $wallboxPort)'
-              : null),
+      if (_console)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Wallboxes can connect', style: TextStyle(fontSize: 18)),
+          subtitle: Text(
+              'Address: ${host.addresses.isEmpty ? '?' : host.addresses.join(' or ')}'
+              '  (port ${host is ConsoleWallboxes ? host.port : wallboxPort})',
+              style: const TextStyle(color: Jb.chrome)),
+        )
+      else
+        _switch('Let wallboxes connect', s.wallboxesEnabled, (v) => s.wallboxesEnabled = v,
+            sub: host.running
+                ? 'Address: ${host.addresses.isEmpty ? '?' : host.addresses.join(' or ')}  (port $wallboxPort)'
+                : null),
       if (host.error != null) Text(host.error!, style: const TextStyle(color: Colors.redAccent)),
-      if (s.wallboxesEnabled) ...[
+      if (s.wallboxesEnabled || _console) ...[
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
@@ -689,7 +727,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: const TextStyle(fontSize: 18),
               decoration: InputDecoration(
                 labelText: 'Jukebox name (shown on wallboxes)',
-                hintText: PlexClient.deviceLabel,
+                hintText: _console ? 'Server' : PlexClient.deviceLabel,
                 border: const OutlineInputBorder(),
               ),
               onChanged: (v) => s.jukeboxName = v,
@@ -750,7 +788,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
       ],
       const SizedBox(height: 8),
-      Row(children: [
+      if (!_console)
+        Row(children: [
         OutlinedButton(
           style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
           onPressed: () async {
@@ -999,7 +1038,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-    if (ok == true) await app.library.rebuildCatalog(renumber: true);
+    if (ok == true) await app.admin!.rebuildCatalog(renumber: true);
   }
 
   Widget _section(String t) => Padding(
@@ -1026,7 +1065,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       {int step = 1, bool rebuild = false}) {
     void set(int n) {
       on(n);
-      if (rebuild) AppScope.of(context).library.rebuildCatalog();
+      if (rebuild) AppScope.of(context).admin?.rebuildCatalog();
     }
 
     return ListTile(

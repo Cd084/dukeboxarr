@@ -1,4 +1,4 @@
-# Builds the Windows installer, the Ubuntu .deb and the Android APK.
+# Builds the Windows installer, the Ubuntu .deb, the Android APK and the Docker image.
 # The APK is signed with the key from the ANDROID_KEYSTORE_BASE64 and
 # ANDROID_KEYSTORE_PASSWORD repository secrets.
 # - Push a tag like v1.2.3: builds both and attaches them to that GitHub Release
@@ -120,6 +120,47 @@ jobs:
           name: android-apk
           path: installer/Output/*.apk
           if-no-files-found: error
+
+  docker:
+    name: Docker image (server + web console)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version
+        id: v
+        run: |
+          version=$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Tags push ghcr.io/cd084/dukeboxarr:<version> and :latest; a manual
+      # run only checks that the image builds.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: ${{ startsWith(github.ref, 'refs/tags/') }}
+          build-args: |
+            FLUTTER_VERSION=${{ env.FLUTTER_VERSION }}
+            VERSION=${{ steps.v.outputs.version }}
+          tags: |
+            ghcr.io/cd084/dukeboxarr:${{ steps.v.outputs.version }}
+            ghcr.io/cd084/dukeboxarr:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/Cd084/dukeboxarr
+            org.opencontainers.image.description=DukeBoxarr server: a Plex jukebox with a web console
+            org.opencontainers.image.licenses=GPL-3.0-only
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   release:
     name: Publish to GitHub Release

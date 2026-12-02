@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import 'core/foundation.dart';
 import 'plex_client.dart';
 import 'settings.dart';
 
@@ -43,7 +43,8 @@ class Updates extends ChangeNotifier {
   bool get canInstall => Platform.isAndroid && _assetUrl != null;
 
   void _auto() {
-    if (settings.checkUpdates) check();
+    // The web console comes with the server; Docker updates it.
+    if (settings.checkUpdates && !kIsWeb) check();
   }
 
   Future<void> check() async {

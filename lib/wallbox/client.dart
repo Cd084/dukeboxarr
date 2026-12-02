@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../core/foundation.dart';
 import '../jukebox.dart';
 import '../library.dart';
 import '../models.dart';
 import '../settings.dart';
 import 'protocol.dart';
+import 'socket.dart';
 
 /// A jukebox found on the network.
 class FoundJukebox {
@@ -27,6 +30,14 @@ class PairingException implements Exception {
 /// Thrown when the jukebox no longer knows this wallbox.
 class _Unpaired implements Exception {}
 
+/// An error reported by the server for a console [WallboxJukebox.call].
+class RemoteException implements Exception {
+  final String message;
+  RemoteException(this.message);
+  @override
+  String toString() => message;
+}
+
 /// The jukebox as seen from a wallbox: a mirror of its queue, kept up to
 /// date over a WebSocket. Requests and queue changes are sent to the
 /// jukebox, which applies its own rules; the change shows here at once and
@@ -37,7 +48,18 @@ class WallboxJukebox extends Jukebox {
   @override
   final Settings settings;
 
-  WallboxJukebox(this.library, this.settings, {Future<void>? ready}) {
+  /// The web console: the server's own screen in a browser. Its settings
+  /// mirror the server's (see [onPrefs]) instead of being copied from hello
+  /// and state messages, and it may change them.
+  final bool console;
+
+  /// Console: the server's settings, sent on connect and whenever they change.
+  void Function(Map<String, dynamic> values)? onPrefs;
+
+  /// Console: the server's wallbox list and pairing state.
+  void Function(Map<String, dynamic> info)? onHost;
+
+  WallboxJukebox(this.library, this.settings, {Future<void>? ready, this.console = false}) {
     (ready ?? Future.value()).whenComplete(_connect);
   }
 
@@ -55,6 +77,8 @@ class WallboxJukebox extends Jukebox {
   final progress = ValueNotifier<(Duration, Duration)>((Duration.zero, Duration.zero));
   @override
   String? remoteOutputName;
+  @override
+  bool canPlay = true;
   @override
   String? get outputError => null;
 
@@ -75,7 +99,7 @@ class WallboxJukebox extends Jukebox {
   String get jukeboxName =>
       settings.pairedJukeboxName.isNotEmpty ? settings.pairedJukeboxName : settings.jukeboxAddress;
 
-  WebSocket? _ws;
+  WebSocketChannel? _ws;
   Timer? _retry;
   int _attempts = 0;
   bool _disposed = false;
@@ -83,7 +107,11 @@ class WallboxJukebox extends Jukebox {
   Map<String, dynamic>? _lastState;
 
   String get _address => settings.jukeboxAddress;
-  Map<String, String> get _auth => {HttpHeaders.authorizationHeader: 'Bearer ${settings.jukeboxToken}'};
+  Map<String, String> get _auth => {'Authorization': 'Bearer ${settings.jukeboxToken}'};
+
+  /// http/ws, or https/wss for a console opened over https (reverse proxy).
+  bool get _secure => kIsWeb && Uri.base.scheme == 'https';
+  Uri _url(String path) => Uri.parse('${_secure ? 'https' : 'http'}://$_address$path');
 
   // ------------------------------------------------------------ connection
 
@@ -94,18 +122,17 @@ class WallboxJukebox extends Jukebox {
       final hello = await _getJson('/hello');
       if (_disposed) return;
       _applyHello(hello);
-      final ws = await WebSocket.connect('ws://$_address/ws', headers: _auth)
-          .timeout(const Duration(seconds: 10));
+      final ws = openSocket(Uri.parse('${_secure ? 'wss' : 'ws'}://$_address/ws'), settings.jukeboxToken);
+      await ws.ready.timeout(const Duration(seconds: 10));
       if (_disposed) {
-        await ws.close();
+        await ws.sink.close();
         return;
       }
-      ws.pingInterval = const Duration(seconds: 5);
       _ws = ws;
       connected = _everConnected = true;
       _attempts = 0;
       notifyListeners();
-      ws.listen(
+      ws.stream.listen(
         (m) => _chain = _chain.then((_) => _onMessage(m)).catchError((Object e) {
           debugPrint('wallbox message failed: $e');
         }),
@@ -120,7 +147,7 @@ class WallboxJukebox extends Jukebox {
     }
   }
 
-  void _lost(WebSocket? ws) {
+  void _lost(WebSocketChannel? ws) {
     if (ws != null && ws.closeCode == closeUnpaired) {
       _unpaired();
       return;
@@ -128,6 +155,10 @@ class WallboxJukebox extends Jukebox {
     if (ws != null && !identical(ws, _ws)) return;
     _ws = null;
     connected = false;
+    for (final c in _calls.values) {
+      c.completeError(Exception('Lost the connection to $jukeboxName'));
+    }
+    _calls.clear();
     current = null;
     queue.clear();
     upcoming.clear();
@@ -141,13 +172,22 @@ class WallboxJukebox extends Jukebox {
     }
   }
 
+  /// Console: called when the server no longer accepts this browser's
+  /// session (e.g. its password changed).
+  void Function()? onSignedOut;
+
   /// The jukebox removed this wallbox: back to the setup screen.
   Future<void> _unpaired() async {
     _disposed = true;
+    if (console) {
+      onSignedOut?.call();
+      return;
+    }
     await settings.resetRole('wallbox');
   }
 
   void _applyHello(Map<String, dynamic> h) {
+    if (console) return; // the console's settings are the server's own
     final oldUrl = settings.plexUrl, oldToken = settings.plexToken;
     final url = _fixLoopback('${h['plexUrl'] ?? ''}');
     settings.applyFromJukebox(
@@ -174,9 +214,21 @@ class WallboxJukebox extends Jukebox {
     switch (m['t']) {
       case 'hello':
         _applyHello(m);
+      case 'prefs':
+        onPrefs?.call((m['v'] as Map).cast<String, dynamic>());
+      case 'host':
+        onHost?.call(m);
+      case 'reply':
+        final c = _calls.remove(m['id']);
+        if (c == null) return;
+        if (m['error'] != null) {
+          c.completeError(RemoteException('${m['error']}'));
+        } else {
+          c.complete(m['r']);
+        }
       case 'state':
         // Rules first: the numbering settings shape the catalogue.
-        await settings.applyRules((m['rules'] as Map).cast<String, dynamic>());
+        if (!console) await settings.applyRules((m['rules'] as Map).cast<String, dynamic>());
         if (_disposed) return;
         _lastState = m;
         _applyState(m);
@@ -201,6 +253,7 @@ class WallboxJukebox extends Jukebox {
     aiBusy = m['aiBusy'] == true;
     _jukeboxError = m['error'] as String?;
     remoteOutputName = m['output'] as String?;
+    canPlay = m['canPlay'] != false; // older jukeboxes don't say
     progress.value = (Duration(milliseconds: m['pos'] as int? ?? 0), Duration(milliseconds: m['dur'] as int? ?? 0));
     notifyListeners();
   }
@@ -218,19 +271,10 @@ class WallboxJukebox extends Jukebox {
     library.setStatus(loading: true, status: 'Copying the library from $jukeboxName…');
     try {
       final numbers = await _getJson('/catalog/numbers');
-      final tmp = File('${(await library.cacheFile()).path}.download');
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-      try {
-        final req = await client.getUrl(Uri.parse('http://$_address/catalog/library'));
-        _auth.forEach(req.headers.set);
-        final res = await req.close();
-        if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
-        await res.pipe(tmp.openWrite());
-      } finally {
-        client.close();
-      }
+      final res = await http.get(_url('/catalog/library'), headers: _auth);
+      if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
       if (_disposed) return;
-      await library.importCatalog(tmp, jsonEncode(numbers['numbers']));
+      await library.importCatalog(utf8.decode(res.bodyBytes), jsonEncode(numbers['numbers']));
       settings.mirroredCatalog = '${numbers['version']}';
       // Songs in the queue can now show their selection numbers.
       if (_lastState case final s?) _applyState(s);
@@ -255,11 +299,27 @@ class WallboxJukebox extends Jukebox {
     final ws = _ws;
     if (ws == null) return;
     try {
-      ws.add(jsonEncode(msg));
+      ws.sink.add(jsonEncode(msg));
     } catch (e) {
       debugPrint('wallbox send failed: $e');
     }
   }
+
+  final _calls = <int, Completer<Object?>>{};
+  int _callId = 0;
+
+  /// Console: runs [method] on the server (see WallboxHost._call) and
+  /// returns its result.
+  Future<Object?> call(String method, [Map<String, Object?> args = const {}]) {
+    if (_ws == null) return Future.error(RemoteException('Not connected to $jukeboxName'));
+    final id = ++_callId;
+    final c = _calls[id] = Completer<Object?>();
+    _send({'t': 'call', 'id': id, 'm': method, 'a': args});
+    return c.future;
+  }
+
+  /// Console: changes one of the server's settings (null removes it).
+  void setPref(String key, Object? value) => _send({'t': 'pref', 'k': key, 'v': value});
 
   @override
   int requestAll(Iterable<Song> songs, {String? from}) {
@@ -272,7 +332,7 @@ class WallboxJukebox extends Jukebox {
     if (added.isEmpty) return 0;
     // Show it at once; the jukebox's next update confirms it.
     queue.addAll(added.map((s) => QueueItem(s, library.entryOf(s), from: settings.wallboxName)));
-    current ??= queue.removeAt(0);
+    if (canPlay) current ??= queue.removeAt(0);
     notifyListeners();
     _send({'t': 'request', 'songs': [for (final s in added) s.toJson()]});
     return added.length;
@@ -306,18 +366,10 @@ class WallboxJukebox extends Jukebox {
   // ----------------------------------------------------------------- http
 
   Future<Map<String, dynamic>> _getJson(String path) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
-    try {
-      final req = await client.getUrl(Uri.parse('http://$_address$path'));
-      _auth.forEach(req.headers.set);
-      final res = await req.close().timeout(const Duration(seconds: 30));
-      final body = await utf8.decodeStream(res);
-      if (res.statusCode == HttpStatus.unauthorized) throw _Unpaired();
-      if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
-      return jsonDecode(body) as Map<String, dynamic>;
-    } finally {
-      client.close();
-    }
+    final res = await http.get(_url(path), headers: _auth).timeout(const Duration(seconds: 30));
+    if (res.statusCode == 401) throw _Unpaired();
+    if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   }
 
   // ------------------------------------------------------ setup (static)
@@ -404,7 +456,7 @@ class WallboxJukebox extends Jukebox {
   void dispose() {
     _disposed = true;
     _retry?.cancel();
-    _ws?.close();
+    _ws?.sink.close();
     super.dispose();
   }
 }

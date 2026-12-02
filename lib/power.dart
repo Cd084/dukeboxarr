@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 abstract final class Power {
   static const _channel = MethodChannel('ca.dukebox/power');
 
-  static bool get supported => Platform.isAndroid;
+  static bool get supported => !kIsWeb && Platform.isAndroid;
 
   /// Hold a wake lock + Wi-Fi lock while music is playing, release otherwise.
   static Future<void> holdForPlayback(bool on) async {
