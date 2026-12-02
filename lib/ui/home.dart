@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -61,11 +62,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return _parts = out;
   }
 
-  int _pageOf(List<CardPart> parts, Browse b, int perPage) {
+  /// Index of the first card on screen: the start of the anchor's page, or
+  /// the anchor itself after a random pick.
+  int _startOf(List<CardPart> parts, Browse b, int perPage) {
     if (b.anchor == null) return 0;
     var idx = parts.indexWhere((p) => p.entry.id == b.anchor!.id && p.part == b.anchorPart);
     if (idx < 0) idx = parts.indexWhere((p) => p.entry.id == b.anchor!.id);
-    return idx < 0 ? 0 : idx ~/ perPage;
+    if (idx < 0) return 0;
+    return b.anchorFirst ? idx : idx - idx % perPage;
   }
 
   void _goPage(int page, List<CardPart> parts, int perPage) {
@@ -74,6 +78,26 @@ class _HomeScreenState extends State<HomeScreen> {
     final p = page.clamp(0, pages - 1);
     final first = parts[p * perPage];
     AppScope.of(context).browse.setAnchor(first.entry, first.part);
+  }
+
+  final _rng = Random();
+
+  /// Picks a random selection (from the current filter) and makes it the
+  /// first card on screen; paging carries on from there.
+  void _randomCard() {
+    _repeat?.cancel();
+    final b = AppScope.of(context).browse;
+    final entries = b.entries;
+    if (entries.isEmpty) return;
+    final current = b.anchor;
+    var e = entries[_rng.nextInt(entries.length)];
+    if (entries.length > 1) {
+      while (identical(e, current)) {
+        e = entries[_rng.nextInt(entries.length)];
+      }
+    }
+    _direction = 1;
+    b.setAnchor(e, 1, true);
   }
 
   void _goLetter(String letter, List<CardPart> parts, int perPage) {
@@ -93,14 +117,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _step(int delta) {
     final b = AppScope.of(context).browse;
-    final pages = (_curParts.length / _curPerPage).ceil();
-    final next = _pageOf(_curParts, b, _curPerPage) + delta;
-    if (next < 0 || next >= pages) {
+    final start = _startOf(_curParts, b, _curPerPage);
+    if ((delta < 0 && start == 0) || (delta > 0 && start + _curPerPage >= _curParts.length)) {
       _repeat?.cancel();
       return;
     }
     _direction = delta;
-    _goPage(next, _curParts, _curPerPage);
+    if (!b.anchorFirst) {
+      _goPage(start ~/ _curPerPage + delta, _curParts, _curPerPage);
+      return;
+    }
+    // After a random pick, keep stepping a full page from that card.
+    final next = (start + delta * _curPerPage).clamp(0, _curParts.length - 1);
+    final first = _curParts[next];
+    b.setAnchor(first.entry, first.part, next != 0);
   }
 
   void _startRepeat(VoidCallback step) {
@@ -197,8 +227,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final parts = _split(app.browse.entries, cap);
     final pages = (parts.length / perPage).ceil();
-    final page = _pageOf(parts, app.browse, perPage);
-    final onPage = parts.skip(page * perPage).take(perPage).toList();
+    final start = _startOf(parts, app.browse, perPage);
+    final page = (start / perPage).round().clamp(0, pages == 0 ? 0 : pages - 1);
+    final onPage = parts.skip(start).take(perPage).toList();
 
     _curParts = parts;
     _curPerPage = perPage;
@@ -245,7 +276,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
                 transitionBuilder: (child, anim) {
-                  final incoming = child.key == ValueKey(page);
+                  final incoming = child.key == ValueKey(start);
                   final dx = (incoming ? 0.15 : -0.15) * _direction;
                   return FadeTransition(
                     opacity: anim,
@@ -256,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
                 child: Padding(
-                  key: ValueKey(page),
+                  key: ValueKey(start),
                   padding: const EdgeInsets.all(gap),
                   child: Column(
                     children: [
@@ -293,7 +324,7 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(gap, 0, gap, gap),
               child: Row(
                 children: [
-                  _navButton(Icons.chevron_left, page > 0 ? prev : null),
+                  _navButton(Icons.chevron_left, start > 0 ? prev : null),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -332,12 +363,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  _navButton(Icons.chevron_right, page < pages - 1 ? next : null),
+                  _navButton(Icons.chevron_right, start + perPage < parts.length ? next : null),
                   const SizedBox(width: 16),
                   if (!inlinePad) ...[
                     _toolButton(Icons.dialpad, 'KEYPAD', () => showKeypad(context)),
                     const SizedBox(width: 8),
                   ],
+                  _toolButton(Icons.shuffle, 'RANDOM', _randomCard),
+                  const SizedBox(width: 8),
                   _toolButton(Icons.search, 'SEARCH', () => openSearch(context)),
                   const SizedBox(width: 8),
                   _toolButton(Icons.playlist_play, 'PLAYLISTS', () => openPlaylists(context)),

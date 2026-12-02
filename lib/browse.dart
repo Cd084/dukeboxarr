@@ -20,6 +20,9 @@ class Browse extends ChangeNotifier {
   String? artist;
   Entry? anchor;
   int anchorPart = 1; // which card of a multi-card entry
+  /// True: the anchor card is the first card shown (Random). False: the grid
+  /// shows the whole page that contains the anchor.
+  bool anchorFirst = false;
   List<Entry>? _filtered;
 
   bool get isFiltered => genres.isNotEmpty || text.isNotEmpty || artist != null;
@@ -66,9 +69,10 @@ class Browse extends ChangeNotifier {
     setAnchor(e);
   }
 
-  void setAnchor(Entry? e, [int part = 1]) {
+  void setAnchor(Entry? e, [int part = 1, bool first = false]) {
     anchor = e;
     anchorPart = part;
+    anchorFirst = first;
     notifyListeners();
   }
 
