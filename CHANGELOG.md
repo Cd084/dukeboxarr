@@ -2,7 +2,7 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
-## Unreleased
+## 0.15.0 — 2026-12-01
 
 - **Random button** on the bottom bar: picks a random selection (within the current filter, if any) and shows it as the first card, followed by the cards after it. Page flips carry on from there; the letter bar goes back to normal pages.
 - **iPad/iPhone builds are discontinued.** 0.13.2 is the last release with an `.ipa`; DukeBoxarr is now built for Windows, Ubuntu and Android.
