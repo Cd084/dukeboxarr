@@ -2,6 +2,10 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## 0.16.1 — 2026-12-02
+
+- Same as 0.16.0, which has no release downloads: the step that attaches them failed (fixed).
+
 ## 0.16.0 — 2026-12-02
 
 - **Docker server with a web console.** DukeBoxarr can run as a server: a jukebox with no screen of its own that plays on a Plex player and runs all the time. Its screen is a web page (`http://<server>:47474`) with the usual albums, keypad, search, playlists and queue, plus its Settings. DukeBoxarr apps pair with it as wallboxes. The image is `ghcr.io/cd084/dukeboxarr`; see the README.
