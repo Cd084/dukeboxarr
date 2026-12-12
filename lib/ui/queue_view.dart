@@ -30,6 +30,13 @@ class QueueView extends StatelessWidget {
               const Text('UP NEXT',
                   style: TextStyle(color: Jb.neon, fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 4)),
               const Spacer(),
+              if (app.settings.allowClear && jb.queue.isNotEmpty)
+                TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 52), foregroundColor: Colors.redAccent),
+                  icon: const Icon(Icons.clear_all, size: 28),
+                  label: const Text('CLEAR', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  onPressed: () => _confirmClear(context),
+                ),
               IconButton(
                   iconSize: 36, onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
             ]),
@@ -69,6 +76,28 @@ class QueueView extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmClear(BuildContext context) async {
+    final app = AppScope.of(context);
+    final n = app.jukebox.queue.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear the queue?'),
+        content: Text('Removes ${n == 1 ? 'the 1 queued song' : 'all $n queued songs'}. '
+            'The current song keeps playing.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('CANCEL')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('CLEAR'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) app.jukebox.clearQueue();
   }
 
   Widget _row(BuildContext context, QueueItem q, {int? index, bool nowPlaying = false, bool upcoming = false}) {

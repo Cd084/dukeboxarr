@@ -133,6 +133,17 @@ void main() {
 
     wb.skip();
     await until(() => jukebox.current?.song.key == '3', reason: 'skip allowed');
+
+    wb.requestAll([song('4'), song('5')]);
+    await until(() => jukebox.queue.length == 3 && wb.queue.length == 3);
+    wb.clearQueue();
+    await Future.delayed(const Duration(milliseconds: 200));
+    expect(jukebox.queue.length, 3, reason: 'clearing off by default');
+    hostSettings.allowClear = true;
+    await until(() => wbSettings.allowClear);
+    wb.clearQueue();
+    await until(() => jukebox.queue.isEmpty && wb.queue.isEmpty);
+    expect(jukebox.current?.song.key, '3', reason: 'current song keeps playing');
   });
 
   test('renaming and removing a wallbox reach it', () async {

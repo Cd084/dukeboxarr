@@ -40,6 +40,17 @@ void main() {
     expect(jb.queue.map((q) => q.song.key), ['4', '2', '3']);
   });
 
+  test('clear queue empties requests only when allowed', () async {
+    jb.request(song('1'));
+    jb.requestAll([song('2'), song('3')]);
+    jb.clearQueue();
+    expect(jb.queue.length, 2, reason: 'off by default');
+    jb.settings.allowClear = true;
+    jb.clearQueue();
+    expect(jb.queue, isEmpty);
+    expect(jb.current?.song.key, '1', reason: 'current song keeps playing');
+  });
+
   test('request waits for the current random song, then plays next', () async {
     await jb.togglePause(); // nothing queued: starts random play
     expect(jb.current?.source, Source.random);

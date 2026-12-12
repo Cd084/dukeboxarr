@@ -124,7 +124,7 @@ docker run -d --name dukeboxarr --restart unless-stopped --network host \
 - **Song overlap** (optional): songs blend into each other like on the radio. The next one starts a few seconds early while the ending song fades out.
 - **No duplicates:** a song can't be queued twice, or while it's playing.
 - **Next up:** the now-playing bar shows the next song, labelled *AI pick* or *random* when it isn't a request.
-- **Queue screen:** the current song, the requests, then the lined-up AI or random picks. Each request has **BUMP** (make it play next) and **remove**, if allowed in Settings.
+- **Queue screen:** the current song, the requests, then the lined-up AI or random picks. Each request has **BUMP** (make it play next) and **remove**, if allowed in Settings. **CLEAR** at the top empties the queue (after a confirmation) when Settings allow it; the current song keeps playing.
 
 ### Random play and the AI DJ
 When the queue is empty, DukeBoxarr chooses the next song itself.
@@ -146,7 +146,7 @@ When the queue is empty, DukeBoxarr chooses the next song itself.
 Wallboxes are extra tablets or PCs running DukeBoxarr, like the wall-mounted selectors at diner tables. The device that plays the music is **the jukebox**; a wallbox adds songs to its queue.
 - **Same albums, same numbers:** a wallbox copies the jukebox's library and album numbers, and updates them when the jukebox re-syncs.
 - **Shared queue:** it shows what's playing and the queue, and its requests join the same first-come, first-served queue. Requests are tagged with the wallbox's name, e.g. "from Patio".
-- **Same rules:** the jukebox's queue settings (remove, skip, bump, random play) apply on every wallbox.
+- **Same rules:** the jukebox's queue settings (remove, skip, bump, clear, random play) apply on every wallbox.
 - **No Plex sign-in needed:** a wallbox uses the jukebox's Plex connection for album art.
 - **Pairing:** a wallbox is paired once with a 6-digit code shown on the jukebox. Paired wallboxes are named Wallbox 1, 2… and can be renamed or removed on the jukebox.
 - The jukebox and wallboxes must be on the same network. See [Setting up wallboxes](#setting-up-wallboxes).
@@ -164,7 +164,7 @@ Wallboxes are extra tablets or PCs running DukeBoxarr, like the wall-mounted sel
 
 ### Kiosk-friendly
 - **Settings PIN:** guests can't change anything without it.
-- **Guest controls:** delete, skip and bump each have their own switch.
+- **Guest controls:** delete, skip, bump and clear each have their own switch.
 
 ### Updates
 - DukeBoxarr checks GitHub for a new release about 30 seconds after it starts, then twice a day. A dot on the ⚙ button shows when one is out.
@@ -209,6 +209,7 @@ Open with the ⚙ button. If a PIN is set, it's asked for first.
 | Allow removing songs from the queue | On | Shows the remove button in the queue |
 | Allow skipping the current song | On | Shows the skip button |
 | Allow bumping a queued song to the top | On | Shows **BUMP** in the queue |
+| Allow clearing the whole queue | Off | Shows **CLEAR** at the top of the queue |
 | Random play when the queue is empty | On | Keeps music playing when nothing is requested |
 | Song overlap (seconds) | 0 (off) | 0–12. The next song starts this long before the current one ends, while the ending song fades out, radio-style. 2–3 s is a good start. Applies when playing on this device; Plex players use their own crossfade. Skipping still cuts straight away. |
 

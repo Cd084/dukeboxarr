@@ -51,6 +51,10 @@ class Settings extends ChangeNotifier {
   /// May guests move a queued song to the top?
   bool get allowBump => _p.getBool('allowBump') ?? true;
 
+  /// May guests clear the whole queue? Off by default: one tap empties
+  /// everyone's requests.
+  bool get allowClear => _p.getBool('allowClear') ?? false;
+
   /// Re-sync the library when the cache is older than this; 0 = never.
   int get autoSyncHours => _p.getInt('autoSyncHours') ?? 24;
 
@@ -255,6 +259,7 @@ class Settings extends ChangeNotifier {
         'allowDelete': allowDelete,
         'allowSkip': allowSkip,
         'allowBump': allowBump,
+        'allowClear': allowClear,
         'randomWhenEmpty': randomWhenEmpty,
         'aiEnabled': aiEnabled,
         'albumMinTracks': albumMinTracks,
@@ -262,7 +267,7 @@ class Settings extends ChangeNotifier {
         'mixedSinglesSize': mixedSinglesSize,
       };
   static const _mirrored = {
-    'allowDelete', 'allowSkip', 'allowBump', 'randomWhenEmpty', 'aiEnabled',
+    'allowDelete', 'allowSkip', 'allowBump', 'allowClear', 'randomWhenEmpty', 'aiEnabled',
     'albumMinTracks', 'artistSinglesMin', 'mixedSinglesSize',
   };
 
@@ -283,6 +288,7 @@ class Settings extends ChangeNotifier {
   set checkUpdates(bool v) => _set('checkUpdates', v);
 
   set allowBump(bool v) => _set('allowBump', v);
+  set allowClear(bool v) => _set('allowClear', v);
   set autoSyncHours(int v) => _set('autoSyncHours', v);
   set aiEnabled(bool v) => _set('aiEnabled', v);
   set ollamaUrl(String v) => _set('ollamaUrl', v.trim().replaceAll(RegExp(r'/+$'), ''));

@@ -368,6 +368,8 @@ class WallboxHost extends WallboxAdmin {
         jukebox.removeAt(indexOf(m['k']));
       case 'bump':
         jukebox.bump(indexOf(m['k']));
+      case 'clear':
+        jukebox.clearSongs([for (final k in (m['k'] as List? ?? const [])) if (k is String) k]);
       case 'skip':
         // Only skip the song the wallbox saw, not one that just started.
         if (jukebox.current?.song.key == m['k']) jukebox.skip();

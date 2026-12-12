@@ -335,6 +335,7 @@ class ConsoleHost extends WallboxHost {
     'allowDelete',
     'allowSkip',
     'allowBump',
+    'allowClear',
     'randomWhenEmpty',
     'overlapSeconds',
     'reportToPlex',

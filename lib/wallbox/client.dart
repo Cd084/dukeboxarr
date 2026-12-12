@@ -356,6 +356,15 @@ class WallboxJukebox extends Jukebox {
   }
 
   @override
+  void clearQueue() {
+    if (!settings.allowClear || queue.isEmpty) return;
+    final keys = [for (final q in queue) q.song.key];
+    queue.clear();
+    notifyListeners();
+    _send({'t': 'clear', 'k': keys});
+  }
+
+  @override
   void skip() {
     if (settings.allowSkip && current != null) _send({'t': 'skip', 'k': current!.song.key});
   }

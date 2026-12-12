@@ -64,6 +64,9 @@ abstract class Jukebox extends ChangeNotifier {
   /// Moves a queued song to the front so it plays next (if allowed).
   void bump(int i);
 
+  /// Removes every queued song (if allowed). The current song keeps playing.
+  void clearQueue();
+
   /// Skips the current song (if allowed).
   void skip();
 
@@ -218,6 +221,18 @@ class HostJukebox extends Jukebox {
     if (!settings.allowBump || i <= 0 || i >= queue.length) return;
     queue.insert(0, queue.removeAt(i));
     notifyListeners();
+  }
+
+  @override
+  void clearQueue() => clearSongs(queue.map((q) => q.song.key).toList());
+
+  /// Removes the queued songs whose keys are in [keys] (if allowed). A
+  /// wallbox sends the queue it saw, so songs requested since then stay.
+  void clearSongs(List<String> keys) {
+    if (!settings.allowClear || keys.isEmpty) return;
+    final n = queue.length;
+    queue.removeWhere((q) => keys.contains(q.song.key));
+    if (queue.length != n) notifyListeners();
   }
 
   @override

@@ -2,6 +2,10 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## Unreleased
+
+- **Clear queue:** a **CLEAR** button at the top of the queue removes every requested song (after a confirmation); the current song keeps playing. It has its own switch, Settings → Queue → **Allow clearing the whole queue**, off by default. Like the other queue rules it applies on wallboxes and can be set from the web console. A wallbox only clears the songs it saw, so a request that arrives at the same moment survives.
+
 ## 0.16.2 — 2026-12-02
 
 - Same as 0.16.0. 0.16.0 and 0.16.1 have no release downloads: their builds stopped on a release-workflow problem and a flaky test (both fixed).

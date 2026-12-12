@@ -365,6 +365,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _switch('Allow removing songs from the queue', s.allowDelete, (v) => s.allowDelete = v),
               _switch('Allow skipping the current song', s.allowSkip, (v) => s.allowSkip = v),
               _switch('Allow bumping a queued song to the top', s.allowBump, (v) => s.allowBump = v),
+              _switch('Allow clearing the whole queue', s.allowClear, (v) => s.allowClear = v,
+                  sub: 'Shows a Clear button on the queue. The current song keeps playing.'),
               _switch('Random play when the queue is empty', s.randomWhenEmpty, (v) => s.randomWhenEmpty = v,
                   sub: 'Picks songs matching the genres of recently played tracks'),
               if (!_console) ...[
