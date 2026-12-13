@@ -43,8 +43,9 @@ void main() {
   test('clear queue empties requests only when allowed', () async {
     jb.request(song('1'));
     jb.requestAll([song('2'), song('3')]);
+    jb.settings.allowClear = false;
     jb.clearQueue();
-    expect(jb.queue.length, 2, reason: 'off by default');
+    expect(jb.queue.length, 2, reason: 'clearing locked');
     jb.settings.allowClear = true;
     jb.clearQueue();
     expect(jb.queue, isEmpty);

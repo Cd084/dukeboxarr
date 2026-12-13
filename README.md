@@ -209,7 +209,7 @@ Open with the ⚙ button. If a PIN is set, it's asked for first.
 | Allow removing songs from the queue | On | Shows the remove button in the queue |
 | Allow skipping the current song | On | Shows the skip button |
 | Allow bumping a queued song to the top | On | Shows **BUMP** in the queue |
-| Allow clearing the whole queue | Off | Shows **CLEAR** at the top of the queue |
+| Allow clearing the whole queue | On | Shows **CLEAR** at the top of the queue |
 | Random play when the queue is empty | On | Keeps music playing when nothing is requested |
 | Song overlap (seconds) | 0 (off) | 0–12. The next song starts this long before the current one ends, while the ending song fades out, radio-style. 2–3 s is a good start. Applies when playing on this device; Plex players use their own crossfade. Skipping still cuts straight away. |
 

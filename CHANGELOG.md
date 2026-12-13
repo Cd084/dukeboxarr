@@ -4,7 +4,7 @@ DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each rele
 
 ## Unreleased
 
-- **Clear queue:** a **CLEAR** button at the top of the queue removes every requested song (after a confirmation); the current song keeps playing. It has its own switch, Settings → Queue → **Allow clearing the whole queue**, off by default. Like the other queue rules it applies on wallboxes and can be set from the web console. A wallbox only clears the songs it saw, so a request that arrives at the same moment survives.
+- **Clear queue:** a **CLEAR** button at the top of the queue removes every requested song (after a confirmation); the current song keeps playing. It has its own switch, Settings → Queue → **Allow clearing the whole queue**, on by default. Like the other queue rules it applies on wallboxes and can be set from the web console. A wallbox only clears the songs it saw, so a request that arrives at the same moment survives.
 
 ## 0.16.2 — 2026-12-02
 

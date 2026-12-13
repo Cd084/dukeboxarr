@@ -136,9 +136,11 @@ void main() {
 
     wb.requestAll([song('4'), song('5')]);
     await until(() => jukebox.queue.length == 3 && wb.queue.length == 3);
+    hostSettings.allowClear = false;
+    await until(() => !wbSettings.allowClear);
     wb.clearQueue();
     await Future.delayed(const Duration(milliseconds: 200));
-    expect(jukebox.queue.length, 3, reason: 'clearing off by default');
+    expect(jukebox.queue.length, 3, reason: 'clearing locked');
     hostSettings.allowClear = true;
     await until(() => wbSettings.allowClear);
     wb.clearQueue();

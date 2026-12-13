@@ -51,9 +51,8 @@ class Settings extends ChangeNotifier {
   /// May guests move a queued song to the top?
   bool get allowBump => _p.getBool('allowBump') ?? true;
 
-  /// May guests clear the whole queue? Off by default: one tap empties
-  /// everyone's requests.
-  bool get allowClear => _p.getBool('allowClear') ?? false;
+  /// May guests clear the whole queue?
+  bool get allowClear => _p.getBool('allowClear') ?? true;
 
   /// Re-sync the library when the cache is older than this; 0 = never.
   int get autoSyncHours => _p.getInt('autoSyncHours') ?? 24;
