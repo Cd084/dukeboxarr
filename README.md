@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon/dukeboxarr-1024.png" alt="DukeBoxarr icon: a neon-lit jukebox with a spinning record" width="160"></p>
+
 # DukeBoxarr
 
 An old-school touch-screen jukebox for a Plex music library. Browse album "title strips", tap a song or punch in its number, and it joins the queue. When the queue runs dry, an AI DJ, or genre-matched random play, keeps the music going.
@@ -436,6 +438,7 @@ flutter test test/ai_dj_live_test.dart
 | `tool/build_linux.sh` / `build_linux_wsl.ps1` | Builds the Ubuntu .deb (on Linux, or via WSL from Windows) |
 | `linux/packaging/` | Linux menu entry and icon |
 | `tool/build_android.ps1` | Builds the signed Android APK |
+| `tool/make_icons.py`, `assets/icon/` | Draws the app icon and writes it out for every platform (`python tool/make_icons.py`) |
 | `android/app/proguard-rules.pro` | Stops release-build code shrinking from breaking plugins |
 | `.github/workflows/release.yml` | Builds the installers and the Docker image for each release tag |
 
