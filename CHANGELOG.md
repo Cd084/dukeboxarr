@@ -2,6 +2,10 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## 0.17.2 — 2026-12-12
+
+- **New app icon:** a neon-lit jukebox with a spinning record, in DukeBoxarr's own colours, replacing the default Flutter icon on Windows, Linux, Android and the web console. On Android it reshapes to fit your launcher and supports themed (single-colour) icons. `tool/make_icons.py` regenerates all icons.
+
 ## 0.17.1 — 2026-12-12
 
 - Same as 0.17.0. 0.17.0 has no release downloads: its Windows build stopped because GitHub's Windows build machines no longer include `unzip` (fixed).
