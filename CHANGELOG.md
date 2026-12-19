@@ -2,6 +2,11 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## 0.18.0 — 2026-12-18
+
+- **Battery care (Home Assistant):** on a tablet or laptop, DukeBoxarr can keep the battery between two marks so it doesn't swell from sitting at 100% for years. Put the charger on a smart plug in Home Assistant, then in Settings → **Battery care** enter Home Assistant's address and a long-lived access token and choose the plug. DukeBoxarr turns the plug off at the high mark (default 80%) and back on at the low mark (default 40%). It also reports the battery to Home Assistant every minute, as a sensor on a "DukeBoxarr" device in the Mobile App integration, so a Home Assistant automation can turn the plug back on if DukeBoxarr stops (see the README). Works on the jukebox and on wallboxes; the section only appears on devices with a battery.
+- **Bigger A–Z letters on tablets:** the tool buttons (Keypad, Random, Search, Playlists) are now stacked 2×2, and each letter is its own button at least 40 dp wide, in one or two rows. On narrow screens (portrait tablets) the letters get a full-width strip above the page arrows. Before, a tablet squeezed the letters to about 14 dp each in landscape and to almost nothing in portrait, so they were hard or impossible to tap.
+
 ## 0.17.2 — 2026-12-12
 
 - **New app icon:** a neon-lit jukebox with a spinning record, in DukeBoxarr's own colours, replacing the default Flutter icon on Windows, Linux, Android and the web console. On Android it reshapes to fit your launcher and supports themed (single-colour) icons. `tool/make_icons.py` regenerates all icons.

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'admin.dart';
+import 'battery_care.dart';
 import 'jukebox.dart';
 import 'library.dart';
 import 'models.dart';
@@ -100,6 +101,10 @@ class AppScope extends InheritedWidget {
   /// New-version check (GitHub Releases).
   final Updates updates;
 
+  /// Keeps this device's battery between two marks with a Home Assistant
+  /// smart plug. Null in the web console.
+  final BatteryCare? batteryCare;
+
   const AppScope({
     super.key,
     required this.settings,
@@ -109,6 +114,7 @@ class AppScope extends InheritedWidget {
     this.wallboxHost,
     this.admin,
     required this.updates,
+    this.batteryCare,
     required super.child,
   });
 

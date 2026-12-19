@@ -168,6 +168,9 @@ Wallboxes are extra tablets or PCs running DukeBoxarr, like the wall-mounted sel
 - **Settings PIN:** guests can't change anything without it.
 - **Guest controls:** delete, skip, bump and clear each have their own switch.
 
+### Battery care
+- On a tablet or laptop with its charger on a **Home Assistant** smart plug, DukeBoxarr keeps the battery between two marks (80% and 40% by default), so it doesn't swell from sitting at 100% for years. See [Battery care](#battery-care-home-assistant).
+
 ### Updates
 - DukeBoxarr checks GitHub for a new release about 30 seconds after it starts, then twice a day. A dot on the ⚙ button shows when one is out.
 - **Android:** Settings → About → **Install** downloads the new APK and hands it to Android's installer.
@@ -246,6 +249,17 @@ The last AI error, if any, is shown in this section.
 | Make this device a wallbox | — | Turns this device into a wallbox. It forgets its Plex sign-in; display settings and the Settings PIN are kept. |
 
 On a wallbox, Settings shows **This wallbox** (its name, the jukebox it's paired with, and whether it's connected), **Reload library**, **Pair with a different jukebox** and **Make this device the jukebox**, plus Security, Display and About. Everything else comes from the jukebox.
+
+### Battery care (Home Assistant)
+Shown only on devices with a battery. Each device (the jukebox and each wallbox) has its own.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Home Assistant URL / Long-lived access token | — | Where Home Assistant is, and a token from your Home Assistant profile → Security. Any user works; it needn't be an administrator. **Connect** saves them and lists Home Assistant's switches. |
+| Charger plug | None | The switch the charger is plugged into. None = battery care off. |
+| Turn the charger off at | 80% | The plug goes off at or above this |
+| Turn it back on at | 40% | The plug goes on at or below this. In between, the plug is left alone. |
+| Report the battery to Home Assistant | On | Every minute, as a Battery sensor (see below) |
 
 ### Security
 | Setting | Default | What it does |
@@ -337,6 +351,43 @@ You can compare models on your own library with the live test (see [Building](#b
 
 ---
 
+## Battery care (Home Assistant)
+
+A tablet or laptop left on its charger at 100% for years swells its battery. Put the charger on a smart plug that Home Assistant can switch, then in **Settings → Battery care** enter Home Assistant's address and a long-lived access token, tap **Connect** and choose the plug. DukeBoxarr then checks the battery every minute and:
+
+- turns the plug **off** when the battery reaches the high mark (default 80%)
+- turns it back **on** at the low mark (default 40%)
+- leaves it alone in between, so it doesn't flick on and off
+
+If DukeBoxarr can't tell the battery level, it turns the plug on, to be safe.
+
+**Safety automation.** DukeBoxarr can only turn the plug back on while it's running. It also reports the battery to Home Assistant once a minute (**Report the battery to Home Assistant**, on by default), the way Home Assistant's own phone apps do: the device appears as **DukeBoxarr** (a wallbox as **DukeBoxarr *its name***) under Settings → Devices & services → Mobile App, with a Battery sensor, usually `sensor.dukeboxarr_battery`. Settings shows the actual name once it exists. Add this automation so that Home Assistant turns the plug on if those reports stop, for example when the app has been closed or the Wi-Fi is down. Change the sensor and `switch.tablet_charger` to yours:
+
+```yaml
+alias: DukeBoxarr charger safety
+triggers:
+  - trigger: template
+    value_template: >
+      {{ states.sensor.dukeboxarr_battery is none
+         or now() - states.sensor.dukeboxarr_battery.last_updated > timedelta(minutes=10) }}
+    for: "00:01:00"
+  - trigger: homeassistant
+    event: start
+conditions:
+  - condition: state
+    entity_id: switch.tablet_charger
+    state: "off"
+actions:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.tablet_charger
+mode: single
+```
+
+Home Assistant forgets the sensor when it restarts, until the next report. The `start` trigger turns the plug on after a restart, and DukeBoxarr turns it off again if the battery is still full.
+
+On Android, set DukeBoxarr's battery use to **Unrestricted** (Settings → Background playback) so Android doesn't stop it while the charger is off. This is the same scheme as [Porchlight](https://github.com/Cd084/Porchlight)'s.
+
 ## Privacy
 
 - DukeBoxarr talks to:
@@ -345,6 +396,7 @@ You can compare models on your own library with the live test (see [Building](#b
   - **Plex players** on your network, if you choose one as the output;
   - **your Ollama server**, if you turn on the AI DJ;
   - **GitHub**, to check for new versions (can be turned off);
+  - **your Home Assistant**, if you set up battery care;
   - **wallboxes** on your network, if you turn them on. Only paired wallboxes can see the library or add songs.
 - The Docker server's **web console** is open to your network unless you set `DUKEBOXARR_PASSWORD`. Browsers never get your Plex token: the server fetches album art and playlists for them.
 - There are no ads, no analytics and no tracking.
@@ -426,6 +478,7 @@ flutter test test/ai_dj_live_test.dart
 | `lib/output.dart` | Outputs: this device (media_kit) and remote Plex player |
 | `lib/wallbox/` | Wallboxes: the jukebox's server (`host.dart`), the wallbox side (`client.dart`) and the messages they share (`protocol.dart`) |
 | `lib/updates.dart` | GitHub release check and Android self-update |
+| `lib/battery_care.dart`, `lib/device_battery*.dart` | Battery care: reads this device's battery and switches the charger plug in Home Assistant |
 | `lib/admin.dart` | What the jukebox's Settings screen does: directly, or on the server from the web console |
 | `lib/core/` | Small stand-ins so the jukebox core also runs without Flutter (the server) and in a browser |
 | `bin/server.dart`, `lib/server/` | The Docker server, and its web console's server side |

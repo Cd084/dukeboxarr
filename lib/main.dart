@@ -8,6 +8,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'battery_care.dart';
 import 'browse.dart';
 import 'fullscreen.dart';
 import 'admin.dart';
@@ -63,7 +64,10 @@ Future<void> main() async {
     if (settings.keepScreenOn != keepOn) WakelockPlus.toggle(enable: keepOn = settings.keepScreenOn);
   });
 
-  runApp(_Root(settings, Updates(settings)));
+  // Battery care: charger plug in Home Assistant (does nothing until set up).
+  final batteryCare = BatteryCare(settings)..start();
+
+  runApp(_Root(settings, Updates(settings), batteryCare));
 }
 
 /// The app's controllers for this device's role: a jukebox (plays the music)
@@ -148,7 +152,8 @@ class _Graph {
 class _Root extends StatefulWidget {
   final Settings settings;
   final Updates updates;
-  const _Root(this.settings, this.updates);
+  final BatteryCare batteryCare;
+  const _Root(this.settings, this.updates, this.batteryCare);
 
   @override
   State<_Root> createState() => _RootState();
@@ -191,6 +196,7 @@ class _RootState extends State<_Root> {
         wallboxHost: _graph.host,
         admin: _graph.admin,
         updates: widget.updates,
+        batteryCare: widget.batteryCare,
         child: const DukeBoxarrApp(),
       );
 }
