@@ -24,7 +24,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final TextEditingController _url, _token, _lib, _ollama, _jbName, _addr, _pairCode;
+  late final TextEditingController _url, _token, _lib, _ollama, _jbName, _addr, _pairCode, _haUrl, _haToken;
+  String? _haMsg;
+  bool _haBusy = false;
   List<String> _models = [];
   String? _aiMsg;
   String? _connMsg;
@@ -61,6 +63,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _jbName = TextEditingController(text: s.jukeboxName);
     _addr = TextEditingController(text: s.jukeboxAddress);
     _pairCode = TextEditingController();
+    _haUrl = TextEditingController(text: s.haUrl.isEmpty ? 'http://' : s.haUrl);
+    _haToken = TextEditingController(text: s.haToken);
   }
 
   /// The jukebox's Settings actions (this screen is also used on wallboxes,
@@ -524,6 +528,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'Unrestricted, and that DukeBoxarr isn\'t in "Sleeping apps".',
                     style: TextStyle(color: Jb.chrome)),
               ],
+              ..._batteryCareSection(app),
               ..._securitySection(s),
               ..._displaySection(s),
               _section('CATALOGUE NUMBERING'),
@@ -556,6 +561,143 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ------------------------------------------------------------ shared parts
+
+  /// Saves the Home Assistant connection and lists its switches.
+  Future<void> _connectHa() async {
+    final app = AppScope.of(context);
+    setState(() {
+      _haBusy = true;
+      _haMsg = null;
+    });
+    await app.settings.setHomeAssistant(_haUrl.text, _haToken.text);
+    final err = await app.batteryCare!.loadSwitches();
+    if (!mounted) return;
+    setState(() {
+      _haBusy = false;
+      _haMsg = err ?? 'Connected: ${app.batteryCare!.switches.length} switches found';
+    });
+  }
+
+  /// A device with a battery (tablet or laptop): keep it between two marks
+  /// with its charger on a Home Assistant smart plug.
+  List<Widget> _batteryCareSection(AppScope app) {
+    final care = app.batteryCare;
+    if (care == null || care.hasBattery != true) return const [];
+    final s = app.settings;
+    return [
+      _section('BATTERY CARE (HOME ASSISTANT)'),
+      ListenableBuilder(
+        listenable: care,
+        builder: (context, _) {
+          final b = care.battery;
+          final plug = s.chargerPlug;
+          final plugName = care.switches.where((w) => w.id == plug).firstOrNull?.name;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text(
+                'A tablet or laptop left on its charger at 100% for years swells its battery. Put the charger on a '
+                'smart plug in Home Assistant and choose it here: DukeBoxarr turns the plug off when the battery is '
+                'full enough and back on when it runs low.',
+                style: TextStyle(color: Jb.chrome)),
+            const SizedBox(height: 8),
+            Text(
+                'Battery: ${b?.percent == null ? 'unknown' : '${b!.percent}%'}, '
+                '${b?.plugged == true ? 'charging' : 'not charging'}',
+                style: const TextStyle(fontSize: 18)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(flex: 3, child: _field(_haUrl, 'Home Assistant URL', 'http://homeassistant.local:8123')),
+              const SizedBox(width: 12),
+              Expanded(flex: 2, child: _field(_haToken, 'Long-lived access token', '', obscure: true)),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
+                onPressed: _haBusy ? null : _connectHa,
+                icon: const Icon(Icons.power),
+                label: Text(_haBusy ? 'Connecting…' : 'Connect'),
+              ),
+            ]),
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                  'Make a token in Home Assistant under your profile → Security → Long-lived access tokens. '
+                  'Any Home Assistant user will do; it needn\'t be an administrator.',
+                  style: TextStyle(color: Jb.chrome)),
+            ),
+            if (_haMsg != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(_haMsg!,
+                    style: TextStyle(color: _haMsg!.startsWith('Connected') ? Jb.chrome : Colors.redAccent)),
+              ),
+            const SizedBox(height: 12),
+            Row(children: [
+              const Text('Charger plug', style: TextStyle(fontSize: 18)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: plug,
+                  items: [
+                    const DropdownMenuItem(
+                        value: '', child: Text('None (battery care off)', style: TextStyle(fontSize: 18))),
+                    if (plug.isNotEmpty && plugName == null)
+                      DropdownMenuItem(value: plug, child: Text(plug, style: const TextStyle(fontSize: 18))),
+                    for (final w in care.switches)
+                      DropdownMenuItem(
+                          value: w.id, child: Text('${w.name}  (${w.id})', style: const TextStyle(fontSize: 18))),
+                  ],
+                  onChanged: (v) => s.chargerPlug = v ?? '',
+                ),
+              ),
+            ]),
+            if (care.switches.isEmpty && s.haToken.isNotEmpty)
+              const Text('Tap Connect to list Home Assistant\'s switches.', style: TextStyle(color: Jb.chrome)),
+            if (plug.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('Turn the charger off at', style: TextStyle(fontSize: 18)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 10, children: [
+                for (final v in const [60, 70, 75, 80, 85, 90, 100])
+                  ChoiceChip(
+                    label: Text('$v%', style: const TextStyle(fontSize: 18)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    selected: s.chargeHigh == v,
+                    onSelected: (_) {
+                      if (s.chargeLow >= v) s.chargeLow = v - 20;
+                      s.chargeHigh = v;
+                    },
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              const Text('Turn it back on at', style: TextStyle(fontSize: 18)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 10, children: [
+                for (final v in const [20, 25, 30, 40, 50, 60])
+                  ChoiceChip(
+                    label: Text('$v%', style: const TextStyle(fontSize: 18)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    selected: s.chargeLow == v,
+                    onSelected: v < s.chargeHigh ? (_) => s.chargeLow = v : null,
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              Text(
+                  'Plug is ${care.plugState ?? 'unknown'}.'
+                  '${care.lastAction == null ? '' : ' Last change: ${care.lastAction}.'}',
+                  style: const TextStyle(color: Jb.chrome, fontSize: 16)),
+              if (care.error != null) Text(care.error!, style: const TextStyle(color: Colors.redAccent)),
+            ],
+            _switch('Report the battery to Home Assistant', s.reportBattery, (v) => s.reportBattery = v,
+                sub: 'As ${care.sensorEntity ?? 'a Battery sensor'} on a device called "${care.deviceName}" '
+                    '(Mobile App integration), every minute. A Home Assistant automation can then turn the plug '
+                    'on if DukeBoxarr stops; see the README.'),
+            if (s.reportBattery && care.reportError != null && s.haToken.isNotEmpty)
+              Text('Couldn\'t report: ${care.reportError}', style: const TextStyle(color: Colors.redAccent)),
+          ]);
+        },
+      ),
+    ];
+  }
 
   List<Widget> _securitySection(Settings s) => [
         _section('SECURITY'),
@@ -1021,6 +1163,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: const Text('Make this device the jukebox'),
         ),
       ]),
+      ..._batteryCareSection(app),
       ..._securitySection(s),
       ..._displaySection(s),
       ..._aboutSection(),

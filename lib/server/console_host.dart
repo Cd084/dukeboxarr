@@ -287,6 +287,7 @@ class ConsoleHost extends WallboxHost {
   static const tokenPlaceholder = '••••••••';
   static const _hidden = {
     'history2', 'consoleToken', 'consolePass', 'pairedWallboxes', 'clientId', 'plexUserToken',
+    'haToken', 'haWebhookId',
     // per-browser display settings
     'cardsPerPage', 'showInlineKeypad', 'showSharedPlaylists', 'fullScreen', 'keepScreenOn',
   };

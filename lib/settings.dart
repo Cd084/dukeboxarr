@@ -282,6 +282,39 @@ class Settings extends ChangeNotifier {
     await _set('role', newRole);
   }
 
+  // ---- Battery care (Home Assistant), this device only ----
+
+  /// Home Assistant's address and a long-lived access token.
+  String get haUrl => _p.getString('haUrl') ?? '';
+  String get haToken => _p.getString('haToken') ?? '';
+
+  /// Saves the Home Assistant connection. A different Home Assistant means
+  /// registering this device there again.
+  Future<void> setHomeAssistant(String url, String token) async {
+    final u = url.trim().replaceAll(RegExp(r'/+$'), '');
+    if (u != haUrl) await _p.remove('haWebhookId');
+    await _p.setString('haUrl', u);
+    await _set('haToken', token.trim());
+  }
+
+  /// The Home Assistant switch (smart plug) this device's charger is on; empty = none.
+  String get chargerPlug => _p.getString('chargerPlug') ?? '';
+  set chargerPlug(String v) => _set('chargerPlug', v);
+
+  /// Charger off at or above [chargeHigh] %, on at or below [chargeLow] %.
+  int get chargeHigh => _p.getInt('chargeHigh') ?? 80;
+  set chargeHigh(int v) => _set('chargeHigh', v);
+  int get chargeLow => _p.getInt('chargeLow') ?? 40;
+  set chargeLow(int v) => _set('chargeLow', v);
+
+  /// Report the battery to Home Assistant every minute (for its safety automation).
+  bool get reportBattery => _p.getBool('reportBattery') ?? true;
+  set reportBattery(bool v) => _set('reportBattery', v);
+
+  /// This device's Mobile App webhook in Home Assistant; saved without notifying.
+  String get haWebhookId => _p.getString('haWebhookId') ?? '';
+  Future<void> setHaWebhookId(String v) async => v.isEmpty ? _p.remove('haWebhookId') : _p.setString('haWebhookId', v);
+
   /// Look for new DukeBoxarr releases on GitHub.
   bool get checkUpdates => _p.getBool('checkUpdates') ?? true;
   set checkUpdates(bool v) => _set('checkUpdates', v);
