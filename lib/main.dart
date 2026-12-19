@@ -22,6 +22,7 @@ import 'power.dart';
 import 'settings.dart';
 import 'updates.dart';
 import 'ui/home.dart';
+import 'ui/screensaver.dart';
 import 'ui/settings_screen.dart';
 import 'ui/theme.dart';
 import 'wallbox/client.dart';
@@ -211,6 +212,7 @@ class DukeBoxarrApp extends StatelessWidget {
       title: 'DukeBoxarr',
       debugShowCheckedModeBanner: false,
       theme: Jb.theme(),
+      builder: (context, child) => Screensaver(child: child!),
       home: ListenableBuilder(
         listenable: app.settings,
         builder: (context, _) =>

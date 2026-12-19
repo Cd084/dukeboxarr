@@ -31,6 +31,17 @@ abstract final class Power {
     }
   }
 
+  /// Turns the screen's backlight right down while the screensaver shows
+  /// (back to the system brightness when [on] is false).
+  static Future<void> dimScreen(bool on) async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod('dim', on);
+    } catch (e) {
+      debugPrint('screen dimming unavailable: $e');
+    }
+  }
+
   /// Whether Android exempts DukeBoxarr from battery optimization
   /// ("Unrestricted"). Null if unknown.
   static Future<bool?> unrestricted() async {

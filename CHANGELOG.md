@@ -2,6 +2,10 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## 0.19.0 — 2026-12-19
+
+- **Screensaver:** after an hour without a touch, a black screen with slowly drifting, dim "Touch to open DukeBoxarr" text (and the song that's playing) covers the app, so the album grid and buttons don't burn into the screen. On Android it also turns the backlight right down. The first touch only wakes the screen; it never presses a button underneath. Change the time or turn it off in Settings → Display → **Screensaver** (Off, 5 minutes up to 4 hours); **Try it** shows it straight away. Each jukebox and wallbox has its own setting.
+
 ## 0.18.2 — 2026-12-19
 
 - **Add a whole card:** each card now has an **ADD ALL** button in its number strip that queues every song on the card. If some of them are already playing or queued, it says how many and asks whether to add the rest. On albums spread over several cards it asks whether to add just this card or the whole album. Turn it off in Settings → Queue → **Allow adding a whole card** (on by default; wallboxes and the web console follow the jukebox's setting).

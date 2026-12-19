@@ -12,6 +12,7 @@ import '../wallbox/client.dart';
 import '../wallbox/protocol.dart';
 import '../console/console_admin.dart';
 import 'pin.dart';
+import 'screensaver.dart';
 import 'theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -733,6 +734,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               sub: 'Stops the screen, and the computer, from going to sleep while DukeBoxarr is open'),
           _switch('Full screen', s.fullScreen, (v) => s.fullScreen = v,
               sub: 'F11 also toggles it (unless a Settings PIN is set)'),
+          _screensaverTile(s),
         ],
         if (!s.isWallbox && !kIsWeb)
           _switch('Show other Plex Home users\' playlists', s.showSharedPlaylists,
@@ -743,6 +745,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             sub: 'Enter album + track codes without opening the pop-up keypad'),
         _stepper('Album cards per screen', s.cardsPerPage, 2, 6, (v) => s.cardsPerPage = v),
       ];
+
+  Widget _screensaverTile(Settings s) {
+    const choices = [0, 5, 10, 15, 30, 60, 120, 240];
+    String label(int m) => m == 0 ? 'Off' : m < 60 ? '$m min' : m == 60 ? '1 hour' : '${m ~/ 60} hours';
+    final v = s.screensaverMinutes;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Screensaver', style: TextStyle(fontSize: 18)),
+      subtitle: const Text('After this long without a touch, a dark screen with slowly moving text '
+          'protects the display from burn-in. The first touch only wakes it.',
+          style: TextStyle(color: Jb.chrome)),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButton<int>(
+          value: v,
+          style: const TextStyle(fontSize: 18, color: Jb.chrome),
+          items: [
+            for (final m in {...choices, v}.toList()..sort())
+              DropdownMenuItem(value: m, child: Text(label(m))),
+          ],
+          onChanged: (m) {
+            if (m != null) s.screensaverMinutes = m;
+          },
+        ),
+        const SizedBox(width: 8),
+        TextButton(onPressed: Screensaver.preview, child: const Text('Try it')),
+      ]),
+    );
+  }
 
   List<Widget> _aboutSection() => [
         _section('ABOUT'),

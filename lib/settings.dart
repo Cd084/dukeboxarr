@@ -148,6 +148,10 @@ class Settings extends ChangeNotifier {
   bool get keepScreenOn => _p.getBool('keepScreenOn') ?? true;
   set keepScreenOn(bool v) => _set('keepScreenOn', v);
 
+  /// Minutes without a touch before the screensaver covers the screen; 0 = off.
+  int get screensaverMinutes => _p.getInt('screensaverMinutes') ?? 60;
+  set screensaverMinutes(int v) => _set('screensaverMinutes', v);
+
   /// Full-screen window (F11 toggles it when no Settings PIN is set).
   bool get fullScreen => _p.getBool('fullScreen') ?? false;
   set fullScreen(bool v) => _set('fullScreen', v);
