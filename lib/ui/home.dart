@@ -102,9 +102,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _goLetter(String letter, List<CardPart> parts, int perPage) {
+    // Sort keys are lowercase. Entries that don't start with a letter
+    // ("[unknown]", "~", accents) only count for '#': in uppercase, "[" sorts
+    // after "Z", which made every letter land on "[unknown]".
+    final want = letter.toLowerCase();
     final idx = parts.indexWhere((p) {
-      final c = p.entry.sortKey.isEmpty ? '' : p.entry.sortKey[0].toUpperCase();
-      return letter == '#' ? !RegExp('[A-Z]').hasMatch(c) : c.compareTo(letter) >= 0;
+      final c = p.entry.sortKey.isEmpty ? '' : p.entry.sortKey[0].toLowerCase();
+      final isLetter = RegExp('[a-z]').hasMatch(c);
+      return letter == '#' ? !isLetter : isLetter && c.compareTo(want) >= 0;
     });
     if (idx >= 0) {
       _direction = 1;

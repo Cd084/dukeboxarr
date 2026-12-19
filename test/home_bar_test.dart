@@ -14,12 +14,15 @@ import 'fakes.dart';
 
 void main() {
   /// One album per letter, numbered A–Z.
-  Future<AppScope> scope() async {
+  Future<AppScope> scope({List<String> before = const []}) async {
     SharedPreferences.setMockInitialValues({'plexUrl': 'http://x', 'plexToken': 't', 'checkUpdates': false});
     final settings = await Settings.load();
     final lib = Library(settings);
     var n = 0;
     lib.entries = [
+      for (final k in before)
+        Entry(id: k, kind: EntryKind.values.first, title: k, artist: k, sortKey: k, songs: [song('${++n}')])
+          ..number = n,
       for (final l in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''))
         Entry(
             id: l, kind: EntryKind.values.first, title: '$l album', artist: '$l artist',
@@ -67,4 +70,27 @@ void main() {
       (app.jukebox as HostJukebox).dispose();
     });
   }
+
+  // A Plex artist sorted as "[unknown]" made every letter land on it: in
+  // uppercase "[" comes after "Z".
+  testWidgets('letters skip entries that start with a symbol', (t) async {
+    t.view.physicalSize = const Size(1280, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    // 4 cards a page: with two entries first, C and K start pages.
+    final app = await scope(before: ['1975, the', '[unknown]']);
+    await t.pumpWidget(app);
+    await t.pumpAndSettle();
+    await t.tap(find.text('K'));
+    await t.pumpAndSettle();
+    expect(app.browse.anchor?.id, 'K');
+    await t.tap(find.text('C'));
+    await t.pumpAndSettle();
+    expect(app.browse.anchor?.id, 'C');
+    await t.tap(find.text('#'));
+    await t.pumpAndSettle();
+    expect(app.browse.anchor?.id, '1975, the');
+    app.updates.dispose();
+    (app.jukebox as HostJukebox).dispose();
+  });
 }
