@@ -16,7 +16,10 @@ class AlbumCard extends StatelessWidget {
   final CardPart part;
   final void Function(Song song) onTrackTap;
 
-  const AlbumCard({super.key, required this.part, required this.onTrackTap});
+  /// The "Add all" button's action; null hides the button.
+  final void Function(CardPart part)? onAddAll;
+
+  const AlbumCard({super.key, required this.part, required this.onTrackTap, this.onAddAll});
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +81,10 @@ class AlbumCard extends StatelessWidget {
               if (part.parts > 1)
                 Text('${part.part} / ${part.parts}',
                     style: const TextStyle(color: Colors.white70, fontSize: 14)),
+              if (onAddAll != null) ...[
+                const SizedBox(width: 8),
+                _AddAllButton(onTap: () => onAddAll!(part)),
+              ],
             ],
           ),
         ),
@@ -129,6 +136,36 @@ class AlbumCard extends StatelessWidget {
         ),
         const Divider(height: 1, thickness: 2, color: Jb.band),
       ],
+    );
+  }
+}
+
+/// The small "Add all" pill in a card's number band.
+class _AddAllButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _AddAllButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white24,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        splashColor: Jb.neonDim,
+        onTap: onTap,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.playlist_add, color: Colors.white, size: 18),
+            SizedBox(width: 4),
+            Text('ADD ALL',
+                style: TextStyle(
+                    color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 1)),
+          ]),
+        ),
+      ),
     );
   }
 }
