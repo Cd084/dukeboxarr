@@ -27,7 +27,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _focus = FocusNode();
-  late final CodeEntry _code = CodeEntry(AppScope.of(context).library);
+  CodeEntry? _codeEntry;
+  CodeEntry get _code => _codeEntry ??= CodeEntry(AppScope.of(context).library);
   Timer? _repeat;
   int _direction = 1;
 
@@ -40,7 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _repeat?.cancel();
     _focus.dispose();
-    _code.dispose();
+    _codeEntry?.dispose();
     super.dispose();
   }
 
@@ -212,8 +213,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _grid(AppScope app, BoxConstraints box) {
-    const bottomBar = 84.0, filterBar = 48.0, gap = 14.0, keypadBar = 74.0;
+    const filterBar = 48.0, gap = 14.0, keypadBar = 74.0;
     final inlinePad = app.settings.showInlineKeypad;
+    final bar = _BarLayout(box.maxWidth - 2 * gap, inlinePad);
+    final bottomBar = bar.height;
     final perPage = app.settings.cardsPerPage;
     final landscape = box.maxWidth > box.maxHeight;
     final rows = landscape ? (perPage > 4 ? 2 : 1) : (perPage > 2 ? 2 : 1);
@@ -322,70 +325,16 @@ class _HomeScreenState extends State<HomeScreen> {
             height: bottomBar,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(gap, 0, gap, gap),
-              child: Row(
-                children: [
-                  _navButton(Icons.chevron_left, start > 0 ? prev : null),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              for (final l in _letters)
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () => _goLetter(l, parts, perPage),
-                                    child: Center(
-                                      child: Text(l,
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold,
-                                            color: l == currentLetter ? Jb.neon : Jb.chrome.withValues(alpha: 0.6),
-                                          )),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          onPage.isEmpty
-                              ? ''
-                              : 'Page ${page + 1} of $pages   ·   ${onPage.first.entry.code}–${onPage.last.entry.code}'
-                                  '${app.library.syncing ? '   ·   syncing library…' : ''}'
-                                  '${app.settings.isWallbox ? '   ·   ${app.settings.wallboxName} → ${app.settings.pairedJukeboxName}' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Jb.chrome, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _navButton(Icons.chevron_right, start + perPage < parts.length ? next : null),
-                  const SizedBox(width: 16),
-                  if (!inlinePad) ...[
-                    _toolButton(Icons.dialpad, 'KEYPAD', () => showKeypad(context)),
-                    const SizedBox(width: 8),
-                  ],
-                  _toolButton(Icons.shuffle, 'RANDOM', _randomCard),
-                  const SizedBox(width: 8),
-                  _toolButton(Icons.search, 'SEARCH', () => openSearch(context)),
-                  const SizedBox(width: 8),
-                  _toolButton(Icons.playlist_play, 'PLAYLISTS', () => openPlaylists(context)),
-                  const SizedBox(width: 8),
-                  ListenableBuilder(
-                    listenable: app.updates,
-                    builder: (context, _) => Badge(
-                      isLabelVisible: app.updates.available,
-                      smallSize: 12,
-                      backgroundColor: Jb.neon,
-                      child: _toolButton(Icons.settings, '', _openSettings),
-                    ),
-                  ),
-                ],
-              ),
+              child: _bottomBar(app, bar, inlinePad,
+                  prev: start > 0 ? prev : null,
+                  next: start + perPage < parts.length ? next : null,
+                  currentLetter: currentLetter,
+                  onLetter: (l) => _goLetter(l, parts, perPage),
+                  status: onPage.isEmpty
+                      ? ''
+                      : 'Page ${page + 1} of $pages   ·   ${onPage.first.entry.code}–${onPage.last.entry.code}'
+                          '${app.library.syncing ? '   ·   syncing library…' : ''}'
+                          '${app.settings.isWallbox ? '   ·   ${app.settings.wallboxName} → ${app.settings.pairedJukeboxName}' : ''}'),
             ),
           ),
           if (inlinePad)
@@ -401,6 +350,119 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Page arrows, the A–Z bar and the tool buttons (stacked 2×2 so the
+  /// letters keep room for real touch targets on a tablet).
+  Widget _bottomBar(AppScope app, _BarLayout bar, bool inlinePad,
+      {required VoidCallback? prev,
+      required VoidCallback? next,
+      required String currentLetter,
+      required ValueChanged<String> onLetter,
+      required String status}) {
+    const toolW = _BarLayout.toolW, toolGap = _BarLayout.toolGap, gearW = _BarLayout.gearW;
+    final navW = bar.navW;
+    final settingsButton = ListenableBuilder(
+      listenable: app.updates,
+      builder: (context, _) => Badge(
+        isLabelVisible: app.updates.available,
+        smallSize: 12,
+        backgroundColor: Jb.neon,
+        child: _toolButton(Icons.settings, inlinePad ? 'SETTINGS' : '', _openSettings),
+      ),
+    );
+    final tools = <Widget>[
+      if (!inlinePad) _toolButton(Icons.dialpad, 'KEYPAD', () => showKeypad(context)),
+      _toolButton(Icons.shuffle, 'RANDOM', _randomCard),
+      _toolButton(Icons.search, 'SEARCH', () => openSearch(context)),
+      _toolButton(Icons.playlist_play, 'PLAYLISTS', () => openPlaylists(context)),
+      if (inlinePad) settingsButton,
+    ];
+    final letterRows = bar.letterRows;
+    final perRow = (_letters.length / letterRows).ceil();
+
+    Widget letter(String l) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: Material(
+              color: l == currentLetter ? Jb.neon.withValues(alpha: 0.18) : Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => onLetter(l),
+                child: Center(
+                  child: FittedBox(
+                    child: Text(l,
+                        style: TextStyle(
+                          fontSize: letterRows == 1 ? 24 : 20,
+                          fontWeight: FontWeight.bold,
+                          color: l == currentLetter ? Jb.neon : Jb.chrome,
+                        )),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    final letterBlock = Column(children: [
+      for (var r = 0; r < letterRows; r++)
+        Expanded(
+          child: Row(children: [
+            for (final l in _letters.skip(r * perRow).take(perRow)) letter(l),
+            // keep the last row's letters the same width as the others
+            for (var i = _letters.skip(r * perRow).take(perRow).length; i < perRow; i++)
+              const Expanded(child: SizedBox()),
+          ]),
+        ),
+    ]);
+    final statusText = Text(status,
+        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Jb.chrome, fontSize: 13));
+
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(width: navW, child: _navButton(Icons.chevron_left, prev)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: bar.lettersAbove
+              ? Center(child: statusText)
+              : Column(children: [
+                  Expanded(child: letterBlock),
+                  Padding(padding: const EdgeInsets.only(top: 2), child: statusText),
+                ]),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(width: navW, child: _navButton(Icons.chevron_right, next)),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 2 * toolW + toolGap,
+          child: Column(children: [
+            for (var r = 0; r < 2; r++) ...[
+              if (r > 0) const SizedBox(height: toolGap),
+              Expanded(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: tools[r * 2]),
+                  const SizedBox(width: toolGap),
+                  Expanded(child: tools[r * 2 + 1]),
+                ]),
+              ),
+            ],
+          ]),
+        ),
+        if (!inlinePad) ...[
+          const SizedBox(width: toolGap),
+          SizedBox(width: gearW, child: settingsButton),
+        ],
+      ],
+    );
+    if (!bar.lettersAbove) return row;
+    // Narrow screens (portrait tablets): the letters get the full width.
+    return Column(children: [
+      SizedBox(height: _BarLayout.lettersAboveH, child: letterBlock),
+      const SizedBox(height: 6),
+      Expanded(child: row),
+    ]);
+  }
+
   /// Tap to flip one page; hold to flip continuously.
   Widget _navButton(IconData icon, VoidCallback? onTap) => GestureDetector(
         onLongPressStart: onTap == null ? null : (_) => _startRepeat(onTap),
@@ -410,7 +472,6 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            width: 96,
             decoration: Jb.chromeButton(),
             child: Icon(icon, size: 52, color: onTap == null ? Colors.white24 : Jb.neon),
           ),
@@ -421,15 +482,44 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: Jb.chromeButton(),
-          child: Row(children: [
-            Icon(icon, size: 30, color: Jb.neon),
-            if (label.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(label, style: const TextStyle(color: Jb.neon, fontSize: 16, fontWeight: FontWeight.bold)),
-            ],
-          ]),
+          child: Center(
+            child: FittedBox(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: label.isEmpty ? 34 : 26, color: Jb.neon),
+                if (label.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(label, style: const TextStyle(color: Jb.neon, fontSize: 15, fontWeight: FontWeight.bold)),
+                ],
+              ]),
+            ),
+          ),
         ),
       );
+}
+
+/// Sizes of the bottom bar for a given width: the letters share the row
+/// with the page arrows and tool buttons when each can still be at least
+/// [minLetter] wide in two rows, otherwise they get a full-width strip above.
+class _BarLayout {
+  static const toolW = 128.0, toolGap = 6.0, gearW = 64.0, minLetter = 40.0, lettersAboveH = 84.0;
+  static const rowH = 98.0; // plus the 14 dp gap below the bar
+
+  final double navW;
+  final bool lettersAbove;
+  final int letterRows;
+
+  factory _BarLayout(double width, bool inlinePad) {
+    final navW = width < 1000 ? 72.0 : 96.0;
+    final toolsW = 2 * toolW + toolGap + (inlinePad ? 0 : toolGap + gearW);
+    final lettersW = width - 2 * navW - 2 * 10 - 12 - toolsW;
+    final rows = (_letters.length * minLetter / lettersW).ceil();
+    if (lettersW > 0 && rows <= 2) return _BarLayout._(navW, false, rows < 1 ? 1 : rows);
+    final above = (_letters.length * minLetter / width).ceil().clamp(1, 2);
+    return _BarLayout._(navW, true, above);
+  }
+  _BarLayout._(this.navW, this.lettersAbove, this.letterRows);
+
+  double get height => rowH + 14 + (lettersAbove ? lettersAboveH + 6 : 0);
 }
