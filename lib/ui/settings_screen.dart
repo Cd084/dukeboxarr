@@ -371,6 +371,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _switch('Allow bumping a queued song to the top', s.allowBump, (v) => s.allowBump = v),
               _switch('Allow clearing the whole queue', s.allowClear, (v) => s.allowClear = v,
                   sub: 'Shows a Clear button on the queue. The current song keeps playing.'),
+              _switch('Allow adding a whole card', s.allowAddCard, (v) => s.allowAddCard = v,
+                  sub: 'Shows an "Add all" button at the top of each card. On albums split over several cards it asks: this card or the whole album.'),
               _switch('Random play when the queue is empty', s.randomWhenEmpty, (v) => s.randomWhenEmpty = v,
                   sub: 'Picks songs matching the genres of recently played tracks'),
               if (!_console) ...[

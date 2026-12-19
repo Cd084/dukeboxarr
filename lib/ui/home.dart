@@ -312,6 +312,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ? AlbumCard(
                                           part: onPage[r * cols + c],
                                           onTrackTap: (s) => requestSong(context, s),
+                                          onAddAll: app.settings.allowAddCard
+                                              ? (part) => requestCard(context, part)
+                                              : null,
                                         )
                                       : const SizedBox(),
                                 ),

@@ -2,6 +2,10 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## 0.18.2 — 2026-12-19
+
+- **Add a whole card:** each card now has an **ADD ALL** button in its number strip that queues every song on the card. If some of them are already playing or queued, it says how many and asks whether to add the rest. On albums spread over several cards it asks whether to add just this card or the whole album. Turn it off in Settings → Queue → **Allow adding a whole card** (on by default; wallboxes and the web console follow the jukebox's setting).
+
 ## 0.18.1 — 2026-12-19
 
 - **A–Z letters work again:** tapping any letter jumped to the same page (an artist sorted as "[unknown]") and then did nothing. The jump compared letters in uppercase, where "[" sorts after "Z". Selections that start with a symbol or digit now only count for **#**.
