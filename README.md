@@ -43,7 +43,7 @@ sudo apt install ./dukeboxarr_<version>_amd64.deb
 - Copy `DukeBoxarr-<version>.apk` to the tablet and open it.
 - Android asks you to allow installing apps from that source (e.g. Files or your browser) the first time.
 - To **update**, tap **Install** in Settings → About when a new version is out (Android asks you to confirm, and the first time to allow DukeBoxarr to install apps). Or install a newer APK the same way as the first. Settings and the library are kept.
-- **Keep the screen on** (Settings → Display, on by default) stops the tablet sleeping while DukeBoxarr is open.
+- **Keep the screen on** (Settings → Display, on by default) stops the tablet sleeping while DukeBoxarr is open. The **Screensaver** (default after 1 hour without a touch) then keeps the panel from burning in, and turns the backlight right down.
 - **Playing with the screen off:** while music plays, DukeBoxarr shows a "now playing" notification with lock-screen controls, and keeps the CPU and Wi-Fi awake so the stream from Plex isn't cut.
 - **Settings → Background playback:** tap **Allow** so Android doesn't restrict DukeBoxarr's battery use. On Samsung tablets, also set Settings → Apps → DukeBoxarr → Battery → **Unrestricted**, and make sure DukeBoxarr isn't in "Sleeping apps".
 - **Full screen** hides Android's status and navigation bars.
@@ -270,6 +270,7 @@ Shown only on devices with a battery. Each device (the jukebox and each wallbox)
 | Setting | Default | What it does |
 |---|---|---|
 | Full screen | Off | Full-screen window, remembered between launches. **F11** toggles it, unless a Settings PIN is set. |
+| Screensaver | 1 hour | After this long without a touch (Off, 5 min – 4 hours), a black screen with slowly drifting "Touch to open DukeBoxarr" text (and the song playing) covers the app so nothing burns into the screen. On Android it also turns the backlight right down. The first touch only wakes it. **Try it** shows it now. Set per device; not in the web console. |
 | Show other Plex Home users' playlists | On | Lists their playlists under yours on the Playlists screen. PIN-protected users (other than the account owner) are skipped. |
 | Show number keypad under the A–Z bar | Off | Always-visible 0–9 strip with code display, **GO** (show album) and **SELECT** |
 | Album cards per screen | 4 | 2–6. In landscape, 5–6 cards use two rows; in portrait, 3+ cards use two rows. |

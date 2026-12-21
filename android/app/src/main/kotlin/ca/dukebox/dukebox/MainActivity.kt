@@ -13,6 +13,7 @@ import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -60,6 +61,14 @@ class MainActivity : AudioServiceActivity() {
                                 "plugged" to ((i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0),
                             )
                         )
+                    }
+                    "dim" -> {
+                        // Screensaver: lowest backlight for this window only.
+                        val lp = window.attributes
+                        lp.screenBrightness = if (call.arguments as Boolean) 0.01f
+                            else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        window.attributes = lp
+                        result.success(null)
                     }
                     "isIgnoringBatteryOptimizations" -> {
                         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
