@@ -734,8 +734,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               sub: 'Stops the screen, and the computer, from going to sleep while DukeBoxarr is open'),
           _switch('Full screen', s.fullScreen, (v) => s.fullScreen = v,
               sub: 'F11 also toggles it (unless a Settings PIN is set)'),
-          _screensaverTile(s),
         ],
+        _screensaverTile(s),
         if (!s.isWallbox && !kIsWeb)
           _switch('Show other Plex Home users\' playlists', s.showSharedPlaylists,
               (v) => s.showSharedPlaylists = v,

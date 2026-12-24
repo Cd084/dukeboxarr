@@ -2,6 +2,10 @@
 
 DukeBoxarr's version lives in `pubspec.yaml` (`version: X.Y.Z+build`). Each release gets a git tag `vX.Y.Z` and an installer built with `tool\build_installer.ps1`.
 
+## 0.19.1 — 2026-12-23
+
+- **Screensaver setting in the web console:** the Docker server's web console showed the screensaver after an hour but had no way to change it or turn it off. Settings → Display (this browser) now has the **Screensaver** setting and **Try it**. Like the other display settings there, it's kept per browser, so turning it off on one computer doesn't change it on the others.
+
 ## 0.19.0 — 2026-12-19
 
 - **Screensaver:** after an hour without a touch, a black screen with slowly drifting, dim "Touch to open DukeBoxarr" text (and the song that's playing) covers the app, so the album grid and buttons don't burn into the screen. On Android it also turns the backlight right down. The first touch only wakes the screen; it never presses a button underneath. Change the time or turn it off in Settings → Display → **Screensaver** (Off, 5 minutes up to 4 hours); **Try it** shows it straight away. Each jukebox and wallbox has its own setting.
