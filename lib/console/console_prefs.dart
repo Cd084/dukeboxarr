@@ -19,6 +19,7 @@ class ConsolePrefs extends MapPrefs {
     'showSharedPlaylists',
     'fullScreen',
     'keepScreenOn',
+    'screensaverMinutes',
     'jukeboxAddress',
     'jukeboxToken',
     'pairedJukeboxName',
